@@ -1,69 +1,165 @@
 import 'package:flutter/material.dart';
-import '../../config/app_routes.dart';
+import 'package:provider/provider.dart';
+import '../../config/app_colors.dart';
+import '../../state/library_controller.dart';
+import 'widget/library_comic_card.dart';
 
-class LibraryScreen extends StatelessWidget {
+class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
 
-  // Dummy data truyện với nhiều thông tin hơn
-  final List<Map<String, String>> _comics = const [
-    {
-      'title': 'One Piece',
-      'image': 'assets/images/one_piece.jpg',
-      'author': 'Eiichiro Oda',
-      'description': 'A story about Monkey D. Luffy and his pirate crew.'
-    },
-    {
-      'title': 'Naruto',
-      'image': 'assets/images/naruto.jpg',
-      'author': 'Masashi Kishimoto',
-      'description': 'A young ninja who seeks recognition and dreams to become Hokage.'
-    },
-    {
-      'title': 'Demon Slayer',
-      'image': 'assets/images/demon_slayer.jpg',
-      'author': 'Koyoharu Gotouge',
-      'description': 'A boy fights demons to save his sister.'
-    },
-    {
-      'title': 'Attack on Titan',
-      'image': 'assets/images/attack_on_titan.jpg',
-      'author': 'Hajime Isayama',
-      'description': 'Humans fight against giant humanoid creatures called Titans.'
-    },
-  ];
+  @override
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
 
+class _LibraryScreenState extends State<LibraryScreen> {
+  late LibraryController _libraryController;
+
+  @override
+  void initState() {
+    super.initState();
+    _libraryController = LibraryController();
+  }
+
+  @override
+  void dispose() {
+    _libraryController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: ListView.builder(
-        padding: const EdgeInsets.all(12),
-        itemCount: _comics.length,
-        itemBuilder: (context, index) {
-          final comic = _comics[index];
-          return Card(
-            margin: const EdgeInsets.symmetric(vertical: 8),
-            child: ListTile(
-              leading: Image.asset(
-                comic['image']!, // đường dẫn tới assets
-                width: 50,
-                fit: BoxFit.cover,
-              ),
+      body: ChangeNotifierProvider.value(
+        value: _libraryController,
+        child: Consumer<LibraryController>(
+          builder: (context, controller, child) {
+            return RefreshIndicator(
+              onRefresh: controller.refreshLibrary,
+              child: _buildLibraryContent(controller),
+            );
+          },
+        ),
+      ),
+    );
+  }
 
-              title: Text(comic['title']!),
-              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-              onTap: () {
-                // Navigate to comic detail
-                Navigator.pushNamed(context, AppRoutes.comicDetail,   arguments: {
-                  'title': comic['title'],
-                  'image': comic['image'],
-                  'author': comic['author'],
-                  'description': comic['description'],
-                },);
-              },
+  Widget _buildLibraryContent(LibraryController controller) {
+    if (controller.libraryComics.isEmpty && !controller.isLoading) {
+      return _buildEmptyState();
+    }
+
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        // Header Section
+        SliverToBoxAdapter(
+          child: _buildHeader(controller),
+        ),
+        // Comics List
+        if (controller.libraryComics.isEmpty && controller.isLoading)
+          const SliverFillRemaining(
+            child: Center(
+              child: CircularProgressIndicator(),
             ),
-          );
-        },
+          )
+        else
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                return LibraryComicCard(
+                  comic: controller.libraryComics[index],
+                );
+              },
+              childCount: controller.libraryComics.length,
+            ),
+          ),
+        // Bottom padding
+        const SliverToBoxAdapter(
+          child: SizedBox(height: 16),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeader(LibraryController controller) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withOpacity(0.05),
+        borderRadius: const BorderRadius.only(
+          bottomLeft: Radius.circular(20),
+          bottomRight: Radius.circular(20),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Your Library',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${controller.libraryComics.length} comics',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.grey[600],
+                ),
+              ),
+            ],
+          ),
+          if (controller.isLoading)
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          else
+            Icon(
+              Icons.library_books,
+              size: 32,
+              color: AppColors.primary.withOpacity(0.7),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.library_books_outlined,
+            size: 80,
+            color: Colors.grey[400],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Your library is empty',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey[600],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Start adding comics to your library',
+            style: TextStyle(
+              fontSize: 14,
+              color: Colors.grey[500],
+            ),
+          ),
+        ],
       ),
     );
   }

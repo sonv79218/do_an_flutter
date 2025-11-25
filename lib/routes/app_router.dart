@@ -10,21 +10,35 @@ class AppRouter {
   static Route<dynamic> generateRoute(RouteSettings settings) {
     switch (settings.name) {
       case AppRoutes.login:
-        return MaterialPageRoute(builder: (_) => const LoginScreen());
-      case AppRoutes.home:
-        return MaterialPageRoute(builder: (_) => const HomeScreen());
-      case AppRoutes.home:
-        return MaterialPageRoute(builder: (_) => const HomeScreen());
-      case AppRoutes.login:
-        return MaterialPageRoute(builder: (_) => const LoginScreen());
+        return MaterialPageRoute(
+          builder: (_) => const LoginScreen(),
+          settings: settings,
+        );
       case AppRoutes.register:
-        return MaterialPageRoute(builder: (_) => const RegisterScreen());
+        return MaterialPageRoute(
+          builder: (_) => const RegisterScreen(),
+          settings: settings,
+        );
+      case AppRoutes.home:
+        return MaterialPageRoute(
+          builder: (_) => const HomeScreen(),
+          settings: settings,
+        );
       case AppRoutes.comicDetail:
-        return MaterialPageRoute(builder: (_) => const ComicDetailScreen());
+        return MaterialPageRoute(
+          builder: (_) => const ComicDetailScreen(),
+          settings: settings,
+        );
       case AppRoutes.reader:
-        return MaterialPageRoute(builder: (_) => const ReaderScreen());
+        return MaterialPageRoute(
+          builder: (_) => const ReaderScreen(),
+          settings: settings,
+        );
       default:
-        return MaterialPageRoute(builder: (_) => const HomeScreen());
+        return MaterialPageRoute(
+          builder: (_) => const HomeScreen(),
+          settings: settings,
+        );
     }
   }
 }

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../config/app_routes.dart';
 import '../../config/app_colors.dart';
 
-
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -35,7 +34,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final screenWidth = MediaQuery.of(context).size.width;
 
     return Scaffold(
-      backgroundColor:AppColors.primary,
+      backgroundColor: AppColors.primary,
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -53,14 +52,20 @@ class _LoginScreenState extends State<LoginScreen> {
                   CircleAvatar(
                     radius: 40,
                     backgroundColor: theme.colorScheme.primary,
-                    child: const Icon(Icons.person, size: 50, color: Colors.white),
+                    child: const Icon(
+                      Icons.person,
+                      size: 50,
+                      color: Colors.white,
+                    ),
                   ),
                   const SizedBox(height: 20),
 
                   // Title
                   Text(
                     'Welcome Back',
-                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
 
                   const SizedBox(height: 20),
@@ -104,7 +109,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         elevation: 4,
                       ),
                       onPressed: _login,
-                      child: const Text('Login', style: TextStyle(fontSize: 16)),
+                      child: const Text(
+                        'Login',
+                        style: TextStyle(fontSize: 16),
+                      ),
                     ),
                   ),
 
@@ -113,16 +121,37 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 12),
                     Text(
                       _error!,
-                      style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        color: Colors.red,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
 
                   const SizedBox(height: 10),
 
                   // Footer
-                  TextButton(
-                    onPressed: () {},
-                    child: const Text('Forgot Password?', style: TextStyle(decoration: TextDecoration.underline)),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      TextButton(
+                        onPressed: () {},
+                        child: const Text(
+                          'Forgot Password?',
+                          style: TextStyle(
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pushNamed(context, AppRoutes.register);
+                        },
+                        child: const Text(
+                          'SignUp',
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

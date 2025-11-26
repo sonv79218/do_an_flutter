@@ -1,11 +1,14 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
-import '../../state/theme_controller.dart';
+import '../../state/profile_controller.dart';
 import '../../config/app_routes.dart';
+import '../../config/app_colors.dart';
+import 'widget/avatar_card.dart';
+import 'widget/account_section.dart';
+import 'widget/theme_toggle_widget.dart';
 
+/// Profile screen for managing user information, avatar, theme, and logout
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -14,233 +17,394 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  String _username = 'sonv';
-  String _email = 'sonv@example.com';
-  String? _avatarPath;
-
-  final _usernameController = TextEditingController();
-  final _emailController = TextEditingController();
+  late final ProfileController _profileController;
+  late final TextEditingController _usernameController;
+  late final TextEditingController _emailController;
 
   @override
   void initState() {
     super.initState();
-    _loadUserInfo();
-  }
-
-  Future<void> _loadUserInfo() async {
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      _username = prefs.getString('username') ?? 'sonv';
-      _email = prefs.getString('email') ?? 'sonv@example.com';
-      _avatarPath = prefs.getString('avatarPath');
-      _usernameController.text = _username;
-      _emailController.text = _email;
+    _profileController = ProfileController();
+    _usernameController = TextEditingController();
+    _emailController = TextEditingController();
+    
+    // Load initial data and update controllers
+    _profileController.addListener(_updateControllers);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _updateControllers();
     });
   }
 
-  Future<void> _saveUserInfo() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('username', _usernameController.text);
-    await prefs.setString('email', _emailController.text);
-    if (_avatarPath != null) {
-      await prefs.setString('avatarPath', _avatarPath!);
-    }
-    setState(() {
-      _username = _usernameController.text;
-      _email = _emailController.text;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('User info saved')),
-    );
-  }
-
-  Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery);
-    if (picked != null) {
-      setState(() {
-        _avatarPath = picked.path;
-      });
+  void _updateControllers() {
+    if (mounted) {
+      _usernameController.text = _profileController.username;
+      _emailController.text = _profileController.email;
     }
   }
 
-  void _logout(BuildContext context) {
-    Navigator.pushReplacementNamed(context, AppRoutes.login);
+  @override
+  void dispose() {
+    _profileController.removeListener(_updateControllers);
+    _usernameController.dispose();
+    _emailController.dispose();
+    super.dispose();
   }
 
+  /// Show avatar options bottom sheet
   void _showAvatarOptions() {
     showModalBottomSheet(
       context: context,
-      builder: (_) {
-        return SafeArea(
-          child: Wrap(
-            children: [
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 20),
+            if (_profileController.hasAvatar)
               ListTile(
-                leading: const Icon(Icons.remove_red_eye),
+                leading: Icon(Icons.remove_red_eye, color: AppColors.primary),
                 title: const Text('View Photo'),
                 onTap: () {
                   Navigator.pop(context);
-                  if (_avatarPath != null) {
-                    showDialog(
-                      context: context,
-                      builder: (_) => Dialog(
-                        child: Image.file(File(_avatarPath!)),
-                      ),
-                    );
-                  }
+                  _showAvatarViewer();
                 },
               ),
+            ListTile(
+              leading: Icon(Icons.edit, color: AppColors.primary),
+              title: const Text('Change Photo'),
+              onTap: () {
+                Navigator.pop(context);
+                _pickImage();
+              },
+            ),
+            if (_profileController.hasAvatar)
               ListTile(
-                leading: const Icon(Icons.edit),
-                title: const Text('Change Photo'),
+                leading: Icon(Icons.delete, color: Colors.red),
+                title: const Text('Delete Photo'),
                 onTap: () {
                   Navigator.pop(context);
-                  _pickImage();
+                  _deleteAvatar();
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.delete),
-                title: const Text('Delete Photo'),
-                onTap: () async {
-                  Navigator.pop(context);
-                  setState(() {
-                    _avatarPath = null;
-                  });
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.remove('avatarPath');
-                },
-              ),
-            ],
-          ),
-        );
-      },
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
     );
   }
-  void _showAccountOptions() {
-    showModalBottomSheet(
+
+  /// Show avatar in full screen dialog
+  void _showAvatarViewer() {
+    if (!_profileController.hasAvatar) return;
+
+    showDialog(
       context: context,
-      builder: (_) {
-        return SafeArea(
-          child: Wrap(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.remove_red_eye),
-                title: const Text('View Photo'),
-                onTap: () {
-                  Navigator.pop(context);
-                  if (_avatarPath != null) {
-                    showDialog(
-                      context: context,
-                      builder: (_) => Dialog(
-                        child: Image.file(File(_avatarPath!)),
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(20),
+        child: Stack(
+          children: [
+            Center(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Image.file(
+                  File(_profileController.avatarPath!),
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stackTrace) {
+                    return Container(
+                      width: 300,
+                      height: 300,
+                      color: Colors.grey[300],
+                      child: const Icon(
+                        Icons.error_outline,
+                        size: 64,
+                        color: Colors.grey,
                       ),
                     );
-                  }
-                },
+                  },
+                ),
               ),
-              ListTile(
-                leading: const Icon(Icons.edit),
-                title: const Text('Change Photo'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _pickImage();
-                },
+            ),
+            Positioned(
+              top: 0,
+              right: 0,
+              child: IconButton(
+                icon: const Icon(Icons.close, color: Colors.white),
+                onPressed: () => Navigator.pop(context),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.black54,
+                ),
               ),
-              ListTile(
-                leading: const Icon(Icons.delete),
-                title: const Text('Delete Photo'),
-                onTap: () async {
-                  Navigator.pop(context);
-                  setState(() {
-                    _avatarPath = null;
-                  });
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.remove('avatarPath');
-                },
-              ),
-            ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Pick image from gallery
+  Future<void> _pickImage() async {
+    final success = await _profileController.pickImageFromGallery();
+    if (mounted) {
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Avatar updated successfully'),
+            backgroundColor: Colors.green,
           ),
         );
-      },
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to update avatar'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Delete avatar with confirmation
+  Future<void> _deleteAvatar() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Avatar'),
+        content: const Text('Are you sure you want to delete your avatar?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
     );
+
+    if (confirmed == true && mounted) {
+      try {
+        await _profileController.deleteAvatar();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Avatar deleted successfully'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Failed to delete avatar'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  /// Save user information
+  Future<void> _saveUserInfo() async {
+    final username = _usernameController.text.trim();
+    final email = _emailController.text.trim();
+
+    if (username.isEmpty || email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please fill in all fields'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    try {
+      await _profileController.saveUserInfo(username, email);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Profile updated successfully'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to save profile'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Show logout confirmation
+  void _showLogoutDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Logout'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _logout();
+            },
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Logout and navigate to login screen
+  void _logout() {
+    Navigator.pushReplacementNamed(context, AppRoutes.login);
   }
 
   @override
   Widget build(BuildContext context) {
-    final themeController = Provider.of<ThemeController>(context);
+    return ChangeNotifierProvider.value(
+      value: _profileController,
+      child: Scaffold(
 
-    return Scaffold(
+        body: Consumer<ProfileController>(
+          builder: (context, controller, child) {
+            if (controller.isLoading) {
+              return const Center(
+                child: CircularProgressIndicator(
+                  color: AppColors.primary,
+                ),
+              );
+            }
 
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            // Avatar
-            GestureDetector(
-              onTap: _showAvatarOptions,
-              child: CircleAvatar(
-                radius: 50,
-                backgroundImage: _avatarPath != null
-                    ? FileImage(File(_avatarPath!))
-                    : const AssetImage('assets/images/avatar_placeholder.jpg') as ImageProvider,
-                child: _avatarPath == null
-                    ? const Icon(Icons.person, size: 50)
-                    : null,
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const SizedBox(height: 20),
+                  // Avatar Section
+                  AvatarCard(
+                    avatarPath: controller.avatarPath,
+                    onTap: _showAvatarOptions,
+                    size: 120,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    controller.username,
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).textTheme.titleLarge?.color,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    controller.email,
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+
+                  // Account Information Section
+                  AccountSection(
+                    usernameController: _usernameController,
+                    emailController: _emailController,
+                    onSave: _saveUserInfo,
+                    isSaving: controller.isSaving,
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Settings Section
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).cardColor,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.05),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.settings_outlined,
+                              color: AppColors.primary,
+                              size: 24,
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              'Settings',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: Theme.of(context)
+                                    .textTheme
+                                    .titleLarge
+                                    ?.color,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        // Theme Toggle
+                        const ThemeToggleWidget(),
+                        const Divider(),
+                        // Logout
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            Icons.logout,
+                            color: Colors.red,
+                          ),
+                          title: const Text(
+                            'Logout',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                          onTap: _showLogoutDialog,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
               ),
-            ),
-            const SizedBox(height: 20),
-
-            // Username
-            TextField(
-              controller: _usernameController,
-              decoration: const InputDecoration(
-                labelText: 'Username',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Email
-            TextField(
-              controller: _emailController,
-              decoration: const InputDecoration(
-                labelText: 'Email',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Save button
-            ElevatedButton(
-              onPressed: _saveUserInfo,
-              child: const Text('Save Info'),
-            ),
-            const SizedBox(height: 20),
-
-            // Toggle theme
-            ListTile(
-              leading: const Icon(Icons.manage_accounts),
-              title: const Text('Account Settings'),
-              onTap: _showAccountOptions,
-
-            ),
-            // Toggle theme
-            ListTile(
-              leading: const Icon(Icons.color_lens),
-              title: const Text('Toggle Theme'),
-              trailing: Switch(
-                value: themeController.themeMode == ThemeMode.dark,
-                onChanged: (_) => themeController.toggleTheme(),
-              ),
-            ),
-
-            // Logout
-            ListTile(
-              leading: const Icon(Icons.logout),
-              title: const Text('Logout'),
-              onTap: () => _logout(context),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

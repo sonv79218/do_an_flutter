@@ -15,10 +15,12 @@ class RecommendedComicCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
+        final args = comic.toMap();
+        args['chapterType'] = comic.chapterType ?? 'image'; // Pass chapterType
         Navigator.pushNamed(
           context,
           AppRoutes.comicDetail,
-          arguments: comic.toMap(),
+          arguments: args,
         );
       },
       child: Container(

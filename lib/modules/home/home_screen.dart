@@ -4,6 +4,7 @@ import '../../modules/library/library_screen.dart';
 import '../../modules/search/search_screen.dart';
 import '../../modules/profile/profile_screen.dart';
 import '../../config/app_colors.dart';
+import '../../data/models/comic_model.dart';
 import 'tab_item.dart';
 import '../../state/home_controller.dart';
 import 'widget/trending_comic_card.dart';
@@ -55,7 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  // Home module with trending and recommended sections
+  // Home module with separated Image Comics and Text Comics sections
   Widget _homeModule() {
     return ChangeNotifierProvider.value(
       value: _homeController,
@@ -73,12 +74,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   _buildWelcomeBanner(),
                   const SizedBox(height: 24),
 
-                  // Trending Comics Section
-                  _buildTrendingSection(controller),
-                  const SizedBox(height: 24),
+                  // Image Comics Section
+                  _buildImageComicsSection(controller),
+                  const SizedBox(height: 32),
 
-                  // Recommended Comics Section
-                  _buildRecommendedSection(controller),
+                  // Text Comics Section
+                  _buildTextComicsSection(controller),
                 ],
               ),
             ),
@@ -155,7 +156,98 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildTrendingSection(HomeController controller) {
+  /// Build Image Comics Section with Trending and Recommended
+  Widget _buildImageComicsSection(HomeController controller) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Section Header
+        Row(
+          children: [
+            Icon(
+              Icons.image,
+              color: AppColors.primary,
+              size: 24,
+            ),
+            const SizedBox(width: 8),
+            const Text(
+              'Image Comics',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // Trending Image Comics
+        _buildTrendingSection(
+          controller,
+          controller.imageTrendingComics,
+          controller.isLoadingTrending,
+        ),
+        const SizedBox(height: 24),
+
+        // Recommended Image Comics
+        _buildRecommendedSection(
+          controller,
+          controller.imageRecommendedComics,
+          controller.isLoadingRecommended,
+        ),
+      ],
+    );
+  }
+
+  /// Build Text Comics Section with Trending and Recommended
+  Widget _buildTextComicsSection(HomeController controller) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Section Header
+        Row(
+          children: [
+            Icon(
+              Icons.text_fields,
+              color: AppColors.primary,
+              size: 24,
+            ),
+            const SizedBox(width: 8),
+            const Text(
+              'Text Comics',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // Trending Text Comics
+        _buildTrendingSection(
+          controller,
+          controller.textTrendingComics,
+          controller.isLoadingTrending,
+        ),
+        const SizedBox(height: 24),
+
+        // Recommended Text Comics
+        _buildRecommendedSection(
+          controller,
+          controller.textRecommendedComics,
+          controller.isLoadingRecommended,
+        ),
+      ],
+    );
+  }
+
+  /// Reusable Trending Section Widget
+  Widget _buildTrendingSection(
+    HomeController controller,
+    List<Comic> comics,
+    bool isLoading,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -163,13 +255,13 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             const Text(
-              'Trending Comics',
+              'Trending',
               style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            if (controller.isLoadingTrending)
+            if (isLoading)
               const SizedBox(
                 width: 20,
                 height: 20,
@@ -179,17 +271,17 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 200,
-          child: controller.trendingComics.isEmpty
+          height: 211,
+          child: comics.isEmpty
               ? const Center(
                   child: Text('No trending comics available'),
                 )
               : ListView.builder(
                   scrollDirection: Axis.horizontal,
-                  itemCount: controller.trendingComics.length,
+                  itemCount: comics.length,
                   itemBuilder: (context, index) {
                     return TrendingComicCard(
-                      comic: controller.trendingComics[index],
+                      comic: comics[index],
                     );
                   },
                 ),
@@ -198,7 +290,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildRecommendedSection(HomeController controller) {
+  /// Reusable Recommended Section Widget
+  Widget _buildRecommendedSection(
+    HomeController controller,
+    List<Comic> comics,
+    bool isLoading,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -208,11 +305,11 @@ class _HomeScreenState extends State<HomeScreen> {
             const Text(
               'Recommended for You',
               style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            if (controller.isLoadingRecommended)
+            if (isLoading)
               const SizedBox(
                 width: 20,
                 height: 20,
@@ -221,7 +318,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        controller.recommendedComics.isEmpty
+        comics.isEmpty
             ? const Center(
                 child: Padding(
                   padding: EdgeInsets.all(32.0),
@@ -229,7 +326,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               )
             : Column(
-                children: controller.recommendedComics
+                children: comics
                     .map((comic) => RecommendedComicCard(comic: comic))
                     .toList(),
               ),

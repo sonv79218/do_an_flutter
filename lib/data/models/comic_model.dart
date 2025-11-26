@@ -7,6 +7,7 @@ class Comic {
   final List<String> chapters;
   final double? rating;
   final int? views;
+  final String? chapterType; // 'image' or 'text' - detected from provided data
 
   const Comic({
     required this.id,
@@ -17,7 +18,13 @@ class Comic {
     required this.chapters,
     this.rating,
     this.views,
+    this.chapterType, // Optional: 'image' or 'text'
   });
+
+  /// Detect if comic is image-based or text-based
+  /// Returns 'image' by default if not specified
+  bool get isImageBased => chapterType != 'text';
+  bool get isTextBased => chapterType == 'text';
 
   // Factory method to create from Map (for navigation arguments)
   factory Comic.fromMap(Map<String, dynamic> map) {
@@ -32,6 +39,7 @@ class Comic {
           : [],
       rating: map['rating'] as double?,
       views: map['views'] as int?,
+      chapterType: map['chapterType'] as String?,
     );
   }
 
@@ -46,6 +54,7 @@ class Comic {
       'chapters': chapters,
       'rating': rating,
       'views': views,
+      'chapterType': chapterType,
     };
   }
 
@@ -62,6 +71,7 @@ class Comic {
           : [],
       rating: (doc['rating'] as num?)?.toDouble(),
       views: doc['views'] as int?,
+      chapterType: doc['chapterType'] as String?,
     );
   }
 }

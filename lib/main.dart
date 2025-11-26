@@ -20,15 +20,18 @@ class ComicApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final themeController = Provider.of<ThemeController>(context);
-    return MaterialApp(
-      title: 'Comic Reader',
-      debugShowCheckedModeBanner: false,
-      theme: _buildLightTheme(),
-      darkTheme: _buildDarkTheme(),
-      themeMode: ThemeMode.system, // tự chọn theo setting thiết bị
-      initialRoute: AppRoutes.login,
-      onGenerateRoute: AppRouter.generateRoute,
+    return Consumer<ThemeController>(
+      builder: (context, themeController, child) {
+        return MaterialApp(
+          title: 'Comic Reader',
+          debugShowCheckedModeBanner: false,
+          theme: _buildLightTheme(),
+          darkTheme: _buildDarkTheme(),
+          themeMode: themeController.themeMode,
+          initialRoute: AppRoutes.login,
+          onGenerateRoute: AppRouter.generateRoute,
+        );
+      },
     );
   }
 

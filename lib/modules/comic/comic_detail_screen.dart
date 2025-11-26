@@ -306,6 +306,8 @@ class ComicDetailScreen extends StatelessWidget {
           color: Colors.grey[400],
         ),
         onTap: () {
+          // Get chapterType from comic or default to 'image'
+          final chapterType = comic.chapterType ?? 'image';
           Navigator.pushNamed(
             context,
             AppRoutes.reader,
@@ -314,6 +316,8 @@ class ComicDetailScreen extends StatelessWidget {
               'comicTitle': comic.title,
               'chapter': chapter,
               'chapterIndex': index,
+              'chapters': comic.chapters,
+              'chapterType': chapterType,
             },
           );
         },

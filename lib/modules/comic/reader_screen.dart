@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 import '../../config/app_colors.dart';
 import '../../config/app_routes.dart';
 import '../../state/reader_controller.dart';
+import '../../data/models/comic_model.dart';
+import '../../data/models/reading_theme.dart';
 
 /// Screen for reading comics/manga chapters
-/// Supports both image-based and text-based chapters
+/// Supports both chapter-by-chapter and full book reading modes
 /// - Image-based: ListView with images and pinch-to-zoom
 /// - Text-based: Scrollable SelectableText with proper formatting
 class ReaderScreen extends StatefulWidget {
@@ -19,6 +21,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   late ReaderController _readerController;
   final ScrollController _scrollController = ScrollController();
   bool _showControls = true;
+  bool _showThemeSelector = false;
 
   @override
   void initState() {
@@ -35,8 +38,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
   }
 
   /// Initialize controller from navigation arguments
+  /// Expected arguments:
+  /// - 'comic': Comic object (required)
+  /// - 'chapterIndex': Optional int (null if reading full book)
+  /// - 'readFullBook': Optional bool (defaults to false)
   void _initializeFromArguments() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       final arguments = ModalRoute.of(context)?.settings.arguments;
       
       if (arguments == null) {
@@ -48,51 +55,32 @@ class _ReaderScreenState extends State<ReaderScreen> {
       try {
         final args = arguments as Map<String, dynamic>;
         
-        final comicTitle = args['comicTitle'] as String?;
-        final comicId = args['comicId'] as String?;
-        final chapter = args['chapter'] as String?;
+        // Get Comic object
+        Comic? comic;
+        if (args['comic'] is Comic) {
+          comic = args['comic'] as Comic;
+        } else if (args['comic'] is Map<String, dynamic>) {
+          comic = Comic.fromMap(args['comic'] as Map<String, dynamic>);
+        } else {
+          _showErrorDialog('Invalid arguments', 'Comic object is required');
+          Navigator.pop(context);
+          return;
+        }
+
+        if (comic == null) {
+          _showErrorDialog('Invalid arguments', 'Comic object is required');
+          Navigator.pop(context);
+          return;
+        }
+
+        // Get optional parameters
         final chapterIndex = args['chapterIndex'] as int?;
-        final chapters = args['chapters'] as List<String>?;
-        final images = args['images'] as List<String>?;
-        final textContent = args['textContent'] as String?;
-        final chapterTypeStr = args['chapterType'] as String?;
+        final readFullBook = args['readFullBook'] as bool? ?? false;
 
-        // Validate required arguments
-        if (comicTitle == null || comicTitle.isEmpty) {
-          _showErrorDialog('Invalid arguments', 'Comic title is required');
-          Navigator.pop(context);
-          return;
-        }
-
-        if (chapter == null || chapter.isEmpty) {
-          _showErrorDialog('Invalid arguments', 'Chapter name is required');
-          Navigator.pop(context);
-          return;
-        }
-
-        // Parse chapter type if provided
-        ChapterType? chapterType;
-        if (chapterTypeStr != null) {
-          if (chapterTypeStr.toLowerCase() == 'text') {
-            chapterType = ChapterType.text;
-          } else if (chapterTypeStr.toLowerCase() == 'image') {
-            chapterType = ChapterType.image;
-          } else {
-            _showErrorDialog('Invalid arguments', 'Invalid chapter type. Use "image" or "text"');
-            Navigator.pop(context);
-            return;
-          }
-        }
-
-        _readerController.initialize(
-          comicTitle: comicTitle,
-          comicId: comicId ?? '',
-          chapterName: chapter,
-          chapterIndex: chapterIndex ?? 0,
-          chapters: chapters,
-          images: images,
-          textContent: textContent,
-          chapterType: chapterType,
+        await _readerController.initialize(
+          comic: comic,
+          chapterIndex: chapterIndex,
+          readFullBook: readFullBook,
         );
       } catch (e) {
         _showErrorDialog('Error', 'Failed to load reader: ${e.toString()}');
@@ -131,75 +119,96 @@ class _ReaderScreenState extends State<ReaderScreen> {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider.value(
       value: _readerController,
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        body: Consumer<ReaderController>(
-          builder: (context, controller, child) {
-            if (controller.hasError) {
-              return _buildErrorView(controller.errorMessage);
-            }
+      child: Consumer<ReaderController>(
+        builder: (context, controller, child) {
+          // Determine background color based on chapter type and theme
+          final backgroundColor = controller.chapterType == ChapterType.image
+              ? Colors.black
+              : AppColors.getReadingBackgroundColor(controller.readingTheme);
 
-            return Stack(
-              children: [
-                // Main content
-                _buildContent(controller),
-                
-                // Top bar with title and chapter name
-                if (_showControls) _buildTopBar(controller),
-                
-                // Bottom navigation controls
-                if (_showControls) _buildBottomControls(controller),
-              ],
-            );
-          },
-        ),
+          return Scaffold(
+            backgroundColor: backgroundColor,
+            body: AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeInOut,
+              color: backgroundColor,
+              child: controller.hasError
+                  ? _buildErrorView(controller.errorMessage)
+                  : Stack(
+                      children: [
+                        // Main content
+                        _buildContent(controller),
+                        
+                        // Top bar with title and chapter name
+                        if (_showControls) _buildTopBar(controller),
+                        
+                        // Theme selector (only for text chapters)
+                        if (_showThemeSelector && controller.chapterType == ChapterType.text)
+                          _buildThemeSelector(controller),
+                        
+                        // Bottom navigation controls
+                        if (_showControls && !controller.isReadingFullBook) 
+                          _buildBottomControls(controller),
+                      ],
+                    ),
+            ),
+          );
+        },
       ),
     );
   }
 
   /// Build error view
   Widget _buildErrorView(String message) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.error_outline,
-              size: 64,
-              color: Colors.red,
+    return Consumer<ReaderController>(
+      builder: (context, controller, child) {
+        final textColor = controller.chapterType == ChapterType.image
+            ? Colors.white
+            : AppColors.getReadingTextColor(controller.readingTheme);
+        
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.error_outline,
+                  size: 64,
+                  color: Colors.red,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Error',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: textColor,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: textColor.withOpacity(0.8),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('Go Back'),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            Text(
-              'Error',
-              style: const TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 16,
-                color: Colors.white70,
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(context),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Go Back'),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -207,7 +216,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   /// Displays different UI based on chapter type (image vs text)
   Widget _buildContent(ReaderController controller) {
     if (controller.isLoading) {
-      return const Center(
+      return Center(
         child: CircularProgressIndicator(
           color: AppColors.primary,
         ),
@@ -215,6 +224,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
     }
 
     if (!controller.hasContent) {
+      final textColor = controller.chapterType == ChapterType.image
+          ? Colors.white70
+          : AppColors.getReadingTextColor(controller.readingTheme);
+      
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -224,14 +237,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   ? Icons.image_not_supported
                   : Icons.text_fields,
               size: 64,
-              color: Colors.white54,
+              color: controller.chapterType == ChapterType.image 
+                  ? Colors.white54 
+                  : textColor.withOpacity(0.6),
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'No content available',
               style: TextStyle(
                 fontSize: 18,
-                color: Colors.white70,
+                color: textColor,
               ),
             ),
           ],
@@ -264,20 +279,35 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   /// Build text-based content with SelectableText and proper formatting
   Widget _buildTextContent(ReaderController controller) {
+    final textColor = AppColors.getReadingTextColor(controller.readingTheme);
+    
     return GestureDetector(
-      onTap: _toggleControls,
-      child: SingleChildScrollView(
-        controller: _scrollController,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        child: SelectableText(
-          controller.currentChapterText,
-          style: const TextStyle(
-            fontSize: 18,
-            height: 1.8,
-            color: Colors.white,
-            letterSpacing: 0.5,
+      onTap: () {
+        if (_showThemeSelector) {
+          setState(() {
+            _showThemeSelector = false;
+          });
+        } else {
+          _toggleControls();
+        }
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+        color: AppColors.getReadingBackgroundColor(controller.readingTheme),
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: SelectableText(
+            controller.currentChapterText,
+            style: TextStyle(
+              fontSize: 18,
+              height: 1.8,
+              color: textColor,
+              letterSpacing: 0.5,
+            ),
+            textAlign: TextAlign.justify,
           ),
-          textAlign: TextAlign.justify,
         ),
       ),
     );
@@ -342,19 +372,34 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   /// Build top bar with comic title and chapter name
   Widget _buildTopBar(ReaderController controller) {
+    final iconColor = controller.chapterType == ChapterType.image
+        ? Colors.white
+        : AppColors.getReadingIconColor(controller.readingTheme);
+    final textColor = controller.chapterType == ChapterType.image
+        ? Colors.white
+        : AppColors.getReadingTextColor(controller.readingTheme);
+    final secondaryTextColor = controller.chapterType == ChapterType.image
+        ? Colors.white70
+        : AppColors.getReadingSecondaryTextColor(controller.readingTheme);
+    final controlColor = controller.chapterType == ChapterType.image
+        ? Colors.black
+        : AppColors.getReadingControlColor(controller.readingTheme);
+
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
       child: SafeArea(
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Colors.black.withOpacity(0.8),
+                controlColor,
                 Colors.transparent,
               ],
             ),
@@ -362,7 +407,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           child: Row(
             children: [
               IconButton(
-                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                icon: Icon(Icons.arrow_back, color: iconColor),
                 onPressed: () => Navigator.pop(context),
               ),
               Expanded(
@@ -372,8 +417,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   children: [
                     Text(
                       controller.comicTitle,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: textColor,
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
@@ -382,8 +427,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     ),
                     Text(
                       controller.currentChapterName,
-                      style: const TextStyle(
-                        color: Colors.white70,
+                      style: TextStyle(
+                        color: secondaryTextColor,
                         fontSize: 14,
                       ),
                       maxLines: 1,
@@ -392,12 +437,26 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   ],
                 ),
               ),
-              if (controller.totalChapters > 0)
-                Text(
-                  '${controller.currentChapterIndex + 1}/${controller.totalChapters}',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14,
+              // Theme switcher button (only for text chapters)
+              if (controller.chapterType == ChapterType.text)
+                IconButton(
+                  icon: Icon(Icons.palette, color: iconColor),
+                  onPressed: () {
+                    setState(() {
+                      _showThemeSelector = !_showThemeSelector;
+                    });
+                  },
+                  tooltip: 'Reading Theme',
+                ),
+              if (!controller.isReadingFullBook && controller.totalChapters > 0)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8.0),
+                  child: Text(
+                    '${controller.currentChapterIndex + 1}/${controller.totalChapters}',
+                    style: TextStyle(
+                      color: secondaryTextColor,
+                      fontSize: 14,
+                    ),
                   ),
                 ),
             ],
@@ -408,20 +467,30 @@ class _ReaderScreenState extends State<ReaderScreen> {
   }
 
   /// Build bottom navigation controls
+  /// Only shown in chapter-by-chapter mode
   Widget _buildBottomControls(ReaderController controller) {
+    final iconColor = controller.chapterType == ChapterType.image
+        ? Colors.white
+        : AppColors.getReadingIconColor(controller.readingTheme);
+    final controlColor = controller.chapterType == ChapterType.image
+        ? Colors.black
+        : AppColors.getReadingControlColor(controller.readingTheme);
+
     return Positioned(
       bottom: 0,
       left: 0,
       right: 0,
       child: SafeArea(
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.bottomCenter,
               end: Alignment.topCenter,
               colors: [
-                Colors.black.withOpacity(0.8),
+                controlColor,
                 Colors.transparent,
               ],
             ),
@@ -451,7 +520,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
               
               // Chapter List Button (optional - can navigate to chapters screen)
               IconButton(
-                icon: const Icon(Icons.list, color: Colors.white),
+                icon: Icon(Icons.list, color: iconColor),
                 onPressed: () {
                   // Could navigate to chapters list screen
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -484,6 +553,115 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Build theme selector overlay
+  Widget _buildThemeSelector(ReaderController controller) {
+    final backgroundColor = AppColors.getReadingBackgroundColor(controller.readingTheme);
+    final textColor = AppColors.getReadingTextColor(controller.readingTheme);
+    final iconColor = AppColors.getReadingIconColor(controller.readingTheme);
+
+    return Positioned(
+      top: 80,
+      right: 16,
+      child: AnimatedOpacity(
+        opacity: _showThemeSelector ? 1.0 : 0.0,
+        duration: const Duration(milliseconds: 200),
+        child: IgnorePointer(
+          ignoring: !_showThemeSelector,
+          child: Container(
+            width: 200,
+            decoration: BoxDecoration(
+              color: backgroundColor.withOpacity(0.95),
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.2),
+                  blurRadius: 8,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12.0),
+                  child: Text(
+                    'Reading Theme',
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                ...ReadingTheme.values.map((theme) {
+                  final isSelected = controller.readingTheme == theme;
+                  return InkWell(
+                    onTap: () async {
+                      await controller.changeReadingTheme(theme);
+                      setState(() {
+                        _showThemeSelector = false;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppColors.primary.withOpacity(0.1)
+                            : Colors.transparent,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: AppColors.getReadingBackgroundColor(theme),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isSelected
+                                    ? AppColors.primary
+                                    : Colors.grey.withOpacity(0.3),
+                                width: isSelected ? 2 : 1,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              theme.displayName,
+                              style: TextStyle(
+                                color: textColor,
+                                fontSize: 14,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ),
+                          if (isSelected)
+                            Icon(
+                              Icons.check,
+                              color: AppColors.primary,
+                              size: 20,
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ],
+            ),
           ),
         ),
       ),

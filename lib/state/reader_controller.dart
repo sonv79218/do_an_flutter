@@ -1,22 +1,18 @@
 import 'package:flutter/foundation.dart';
-
-/// Enum to represent chapter content type
-enum ChapterType {
-  image, // Image-based chapter (manga/comics)
-  text,  // Text-based chapter (novels/text content)
-}
+import '../data/models/comic_model.dart';
+import '../data/models/reading_theme.dart';
+import '../modules/comic/reading_theme_service.dart';
 
 /// Controller for managing reader state and chapter navigation
-/// Supports both image-based and text-based chapters
+/// Supports both chapter-by-chapter and full book reading modes
 class ReaderController extends ChangeNotifier {
   // Comic information
-  String _comicTitle = '';
-  String _comicId = '';
-  List<String> _chapters = [];
+  Comic? _comic;
+  bool _isReadingFullBook = false;
   
   // Current chapter state
   int _currentChapterIndex = 0;
-  String _currentChapterName = '';
+  Chapter? _currentChapter;
   ChapterType _chapterType = ChapterType.image;
   
   // Image-based chapter content
@@ -25,27 +21,45 @@ class ReaderController extends ChangeNotifier {
   // Text-based chapter content
   String _currentChapterText = '';
   
+  // Reading theme (only applies to text-based chapters)
+  ReadingTheme _readingTheme = ReadingTheme.light;
+  final ReadingThemeService _themeService = ReadingThemeService();
+  bool _isThemeInitialized = false;
+  
   // UI state
   bool _isLoading = false;
   bool _hasError = false;
   String _errorMessage = '';
 
   // Getters
-  String get comicTitle => _comicTitle;
-  String get comicId => _comicId;
-  List<String> get chapters => _chapters;
+  Comic? get comic => _comic;
+  bool get isReadingFullBook => _isReadingFullBook;
   int get currentChapterIndex => _currentChapterIndex;
-  String get currentChapterName => _currentChapterName;
+  Chapter? get currentChapter => _currentChapter;
   ChapterType get chapterType => _chapterType;
   List<String> get currentChapterImages => _currentChapterImages;
   String get currentChapterText => _currentChapterText;
   bool get isLoading => _isLoading;
   bool get hasError => _hasError;
   String get errorMessage => _errorMessage;
+  ReadingTheme get readingTheme => _readingTheme;
   
-  bool get hasPreviousChapter => _currentChapterIndex > 0;
-  bool get hasNextChapter => _currentChapterIndex < _chapters.length - 1;
-  int get totalChapters => _chapters.length;
+  String get comicTitle => _comic?.title ?? '';
+  String get comicId => _comic?.id ?? '';
+  String get currentChapterName => _currentChapter?.title ?? '';
+  List<Chapter> get chapters => _comic?.chapters ?? [];
+  
+  bool get hasPreviousChapter {
+    if (_isReadingFullBook) return false;
+    return _currentChapterIndex > 0;
+  }
+  
+  bool get hasNextChapter {
+    if (_isReadingFullBook) return false;
+    return _currentChapterIndex < chapters.length - 1;
+  }
+  
+  int get totalChapters => chapters.length;
   
   /// Check if current chapter has content
   bool get hasContent {
@@ -56,157 +70,192 @@ class ReaderController extends ChangeNotifier {
     }
   }
 
-  /// Initialize reader with comic data
-  /// Supports both image-based and text-based chapters
-  void initialize({
-    required String comicTitle,
-    required String comicId,
-    required String chapterName,
-    required int chapterIndex,
-    List<String>? chapters,
-    List<String>? images,
-    String? textContent,
-    ChapterType? chapterType,
-  }) {
-    _comicTitle = comicTitle;
-    _comicId = comicId;
-    _currentChapterName = chapterName;
-    _currentChapterIndex = chapterIndex;
+  /// Initialize reader with Comic object
+  /// Supports both chapter-by-chapter and full book reading
+  /// 
+  /// Parameters:
+  /// - comic: Comic object (required)
+  /// - chapterIndex: Optional chapter index (null if reading full book)
+  /// - readFullBook: Optional flag to read full book (defaults to false)
+  Future<void> initialize({
+    required Comic comic,
+    int? chapterIndex,
+    bool readFullBook = false,
+  }) async {
+    _comic = comic;
+    _isReadingFullBook = readFullBook;
     
-    // Use provided chapters or generate dummy list
-    _chapters = chapters ?? _generateDummyChapters();
-    
-    // Ensure chapter index is valid
-    if (_currentChapterIndex < 0 || _currentChapterIndex >= _chapters.length) {
-      _currentChapterIndex = 0;
-      _currentChapterName = _chapters.isNotEmpty ? _chapters[0] : 'Chapter 1';
-    }
-    
-    // Detect or set chapter type
-    if (chapterType != null) {
-      _chapterType = chapterType;
-    } else {
-      // Auto-detect: if images provided, use image type; if text provided, use text type
-      if (images != null && images.isNotEmpty) {
-        _chapterType = ChapterType.image;
-      } else if (textContent != null && textContent.isNotEmpty) {
-        _chapterType = ChapterType.text;
-      } else {
-        // Default to image type if nothing provided
-        _chapterType = ChapterType.image;
-      }
-    }
-    
-    // Load chapter content based on type
-    _loadChapterContent(images: images, textContent: textContent);
-    
-    notifyListeners();
-  }
-
-  /// Load content for current chapter
-  /// Handles both image-based and text-based chapters
-  void _loadChapterContent({
-    List<String>? images,
-    String? textContent,
-  }) {
     _isLoading = true;
     _hasError = false;
     _errorMessage = '';
     notifyListeners();
 
+    // Load reading theme preference (only for text chapters)
+    if (!_isThemeInitialized) {
+      _readingTheme = await _themeService.getReadingTheme();
+      _isThemeInitialized = true;
+    }
+
     try {
-      if (_chapterType == ChapterType.image) {
-        // Load image-based content
-        if (images != null && images.isNotEmpty) {
-          _currentChapterImages = images;
-          _currentChapterText = ''; // Clear text content
-        } else {
-          _currentChapterImages = _generateDummyImages();
-          _currentChapterText = '';
-        }
-      } else {
-        // Load text-based content
-        if (textContent != null && textContent.isNotEmpty) {
-          _currentChapterText = textContent;
-          _currentChapterImages = []; // Clear image content
-        } else {
-          _currentChapterText = _generateDummyText();
-          _currentChapterImages = [];
-        }
+      if (comic.chapters.isEmpty) {
+        _hasError = true;
+        _errorMessage = 'Comic has no chapters available';
+        _isLoading = false;
+        notifyListeners();
+        return;
       }
-      
-      _isLoading = false;
+
+      if (readFullBook) {
+        _readFullBook();
+      } else {
+        // Reading by chapter
+        final index = chapterIndex ?? 0;
+        if (index < 0 || index >= comic.chapters.length) {
+          _hasError = true;
+          _errorMessage = 'Invalid chapter index';
+          _isLoading = false;
+          notifyListeners();
+          return;
+        }
+        _currentChapterIndex = index;
+        _loadChapter(comic.chapters[index]);
+      }
     } catch (e) {
       _hasError = true;
-      _errorMessage = 'Failed to load chapter content: ${e.toString()}';
+      _errorMessage = 'Failed to initialize reader: ${e.toString()}';
       _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Read full book by combining all chapters
+  void _readFullBook() {
+    if (_comic == null || _comic!.chapters.isEmpty) return;
+    
+    // Determine book type from first chapter
+    final firstChapter = _comic!.chapters.first;
+    _chapterType = firstChapter.type;
+    
+    if (_chapterType == ChapterType.image) {
+      // Combine all images from all chapters
       _currentChapterImages = [];
+      for (final chapter in _comic!.chapters) {
+        if (chapter.images != null && chapter.images!.isNotEmpty) {
+          _currentChapterImages.addAll(chapter.images!);
+        } else {
+          // Generate dummy images if chapter has no images
+          _currentChapterImages.addAll(_generateDummyImagesForChapter(chapter));
+        }
+      }
       _currentChapterText = '';
+    } else {
+      // Combine all text content from all chapters
+      _currentChapterText = '';
+      for (final chapter in _comic!.chapters) {
+        if (chapter.textContent != null && chapter.textContent!.isNotEmpty) {
+          _currentChapterText += '${chapter.title}\n\n${chapter.textContent}\n\n---\n\n';
+        } else {
+          // Generate dummy text if chapter has no text
+          _currentChapterText += '${chapter.title}\n\n${_generateDummyTextForChapter(chapter)}\n\n---\n\n';
+        }
+      }
+      _currentChapterImages = [];
     }
     
+    // Create a virtual "full book" chapter
+    _currentChapter = Chapter(
+      id: 'full_book',
+      title: 'Full Book',
+      type: _chapterType,
+      images: _chapterType == ChapterType.image ? _currentChapterImages : null,
+      textContent: _chapterType == ChapterType.text ? _currentChapterText : null,
+    );
+    
+    _currentChapterIndex = 0; // Not used in full book mode
+    _isLoading = false;
+    notifyListeners();
+  }
+
+  /// Load a specific chapter
+  void _loadChapter(Chapter chapter) {
+    _currentChapter = chapter;
+    _chapterType = chapter.type;
+    
+    if (_chapterType == ChapterType.image) {
+      if (chapter.images != null && chapter.images!.isNotEmpty) {
+        _currentChapterImages = chapter.images!;
+      } else {
+        _currentChapterImages = _generateDummyImagesForChapter(chapter);
+      }
+      _currentChapterText = '';
+    } else {
+      if (chapter.textContent != null && chapter.textContent!.isNotEmpty) {
+        _currentChapterText = chapter.textContent!;
+      } else {
+        _currentChapterText = _generateDummyTextForChapter(chapter);
+      }
+      _currentChapterImages = [];
+    }
+    
+    _isLoading = false;
     notifyListeners();
   }
 
   /// Navigate to previous chapter
-  /// Maintains current chapter type
+  /// Only works in chapter-by-chapter mode
   Future<void> goToPreviousChapter() async {
-    if (!hasPreviousChapter) return;
+    if (_isReadingFullBook || !hasPreviousChapter || _comic == null) return;
     
     _currentChapterIndex--;
-    _currentChapterName = _chapters[_currentChapterIndex];
-    _loadChapterContent(); // Will use current type and generate dummy content
+    _loadChapter(_comic!.chapters[_currentChapterIndex]);
   }
 
   /// Navigate to next chapter
-  /// Maintains current chapter type
+  /// Only works in chapter-by-chapter mode
   Future<void> goToNextChapter() async {
-    if (!hasNextChapter) return;
+    if (_isReadingFullBook || !hasNextChapter || _comic == null) return;
     
     _currentChapterIndex++;
-    _currentChapterName = _chapters[_currentChapterIndex];
-    _loadChapterContent(); // Will use current type and generate dummy content
+    _loadChapter(_comic!.chapters[_currentChapterIndex]);
   }
 
   /// Navigate to specific chapter by index
-  /// Maintains current chapter type
+  /// Only works in chapter-by-chapter mode
   Future<void> goToChapter(int index) async {
-    if (index < 0 || index >= _chapters.length) return;
+    if (_isReadingFullBook || _comic == null) return;
+    if (index < 0 || index >= _comic!.chapters.length) return;
     
     _currentChapterIndex = index;
-    _currentChapterName = _chapters[index];
-    _loadChapterContent(); // Will use current type and generate dummy content
+    _loadChapter(_comic!.chapters[index]);
   }
 
-  /// Generate dummy chapters list if not provided
-  List<String> _generateDummyChapters() {
-    return List.generate(
-      10,
-      (index) => 'Chapter ${index + 1}',
-    );
+  /// Switch to full book reading mode
+  void readFullBook() {
+    if (_comic == null) return;
+    _isReadingFullBook = true;
+    _readFullBook();
   }
 
-  /// Generate dummy images for image-based chapters
-  List<String> _generateDummyImages() {
-    // Generate dummy image URLs or placeholder content
+  /// Generate dummy images for a chapter
+  List<String> _generateDummyImagesForChapter(Chapter chapter) {
     return List.generate(
       15,
-      (index) => 'https://picsum.photos/800/1200?random=${_comicId.hashCode + _currentChapterIndex * 100 + index}',
+      (index) => 'https://picsum.photos/800/1200?random=${chapter.id.hashCode + index}',
     );
   }
 
-  /// Generate dummy text content for text-based chapters
-  String _generateDummyText() {
-    // Generate dummy paragraphs for text-based chapters
+  /// Generate dummy text content for a chapter
+  String _generateDummyTextForChapter(Chapter chapter) {
     final paragraphs = List.generate(
       20,
-      (index) => _generateDummyParagraph(index + 1),
+      (index) => _generateDummyParagraph(chapter, index + 1),
     );
     return paragraphs.join('\n\n');
   }
 
   /// Generate a single dummy paragraph
-  String _generateDummyParagraph(int paragraphNumber) {
-    return 'This is paragraph $paragraphNumber of Chapter ${_currentChapterIndex + 1} in "$_comicTitle". '
+  String _generateDummyParagraph(Chapter chapter, int paragraphNumber) {
+    return 'This is paragraph $paragraphNumber of "${chapter.title}" in "$comicTitle". '
            'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore '
            'et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut '
            'aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum '
@@ -218,16 +267,29 @@ class ReaderController extends ChangeNotifier {
 
   /// Refresh current chapter
   Future<void> refreshChapter() async {
-    _loadChapterContent();
+    if (_isReadingFullBook) {
+      _readFullBook();
+    } else if (_currentChapter != null) {
+      _loadChapter(_currentChapter!);
+    }
+  }
+
+  /// Change reading theme (only applies to text-based chapters)
+  /// Theme is persisted and will be remembered for future sessions
+  Future<void> changeReadingTheme(ReadingTheme theme) async {
+    if (_readingTheme == theme) return;
+    
+    _readingTheme = theme;
+    await _themeService.saveReadingTheme(theme);
+    notifyListeners();
   }
 
   /// Clear all state
   void clear() {
-    _comicTitle = '';
-    _comicId = '';
-    _chapters = [];
+    _comic = null;
+    _isReadingFullBook = false;
     _currentChapterIndex = 0;
-    _currentChapterName = '';
+    _currentChapter = null;
     _chapterType = ChapterType.image;
     _currentChapterImages = [];
     _currentChapterText = '';
@@ -237,4 +299,3 @@ class ReaderController extends ChangeNotifier {
     notifyListeners();
   }
 }
-

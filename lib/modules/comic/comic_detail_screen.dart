@@ -155,6 +155,10 @@ class ComicDetailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
 
+                  // Read Full Book Button
+                  _buildReadFullBookButton(context, comic),
+                  const SizedBox(height: 24),
+
                   // Chapters Section
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -260,7 +264,7 @@ class ComicDetailScreen extends StatelessWidget {
   Widget _buildChapterItem(
     BuildContext context,
     Comic comic,
-    String chapter,
+    Chapter chapter,
     int index,
   ) {
     return Container(
@@ -295,7 +299,7 @@ class ComicDetailScreen extends StatelessWidget {
           ),
         ),
         title: Text(
-          chapter,
+          chapter.title,
           style: const TextStyle(
             fontWeight: FontWeight.w600,
           ),
@@ -306,22 +310,56 @@ class ComicDetailScreen extends StatelessWidget {
           color: Colors.grey[400],
         ),
         onTap: () {
-          // Get chapterType from comic or default to 'image'
-          final chapterType = comic.chapterType ?? 'image';
           Navigator.pushNamed(
             context,
             AppRoutes.reader,
             arguments: {
-              'comicId': comic.id,
-              'comicTitle': comic.title,
-              'chapter': chapter,
+              'comic': comic,
               'chapterIndex': index,
-              'chapters': comic.chapters,
-              'chapterType': chapterType,
+              'readFullBook': false,
             },
           );
         },
       ),
+    );
+  }
+
+  /// Build Read Full Book button
+  Widget _buildReadFullBookButton(BuildContext context, Comic comic) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        onPressed: () => _navigateToFullBookReader(context, comic),
+        icon: const Icon(Icons.menu_book),
+        label: const Text(
+          'Đọc toàn bộ sách',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          elevation: 2,
+        ),
+      ),
+    );
+  }
+
+  /// Navigate to Reader Screen with full book mode
+  void _navigateToFullBookReader(BuildContext context, Comic comic) {
+    Navigator.pushNamed(
+      context,
+      AppRoutes.reader,
+      arguments: {
+        'comic': comic,
+        'readFullBook': true,
+      },
     );
   }
 

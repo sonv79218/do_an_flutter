@@ -4,6 +4,7 @@ import '../modules/auth/login_screen.dart';
 import '../modules/auth/register_screen.dart';
 import '../modules/comic/comic_detail_screen.dart';
 import '../modules/comic/reader_screen.dart';
+import '../modules/comic/full_book_reader_screen.dart';
 import '../config/app_routes.dart';
 
 class AppRouter {
@@ -32,6 +33,11 @@ class AppRouter {
       case AppRoutes.reader:
         return MaterialPageRoute(
           builder: (_) => const ReaderScreen(),
+          settings: settings,
+        );
+      case AppRoutes.fullBookReader:
+        return MaterialPageRoute(
+          builder: (_) => const FullBookReaderScreen(),
           settings: settings,
         );
       default:

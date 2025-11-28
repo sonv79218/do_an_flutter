@@ -2,14 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'config/app_colors.dart';
 import 'state/theme_controller.dart';
+import 'state/auth_controller.dart';
 import 'routes/app_router.dart';
 import 'config/app_routes.dart';
 import 'config/app_theme.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+
+
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => ThemeController(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => ThemeController()),
+        ChangeNotifierProvider(create: (_) => AuthController()),
+      ],
       child: const ComicApp(),
     ),
   );
@@ -28,7 +41,7 @@ class ComicApp extends StatelessWidget {
           theme: _buildLightTheme(),
           darkTheme: _buildDarkTheme(),
           themeMode: themeController.themeMode,
-          initialRoute: AppRoutes.login,
+          home: const AuthWrapper(),
           onGenerateRoute: AppRouter.generateRoute,
         );
       },
@@ -74,6 +87,59 @@ class ComicApp extends StatelessWidget {
       textTheme: base.textTheme.apply(
         fontFamily: 'Roboto',
       ),
+    );
+  }
+}
+
+/// Wrapper widget that handles authentication state and navigation
+class AuthWrapper extends StatefulWidget {
+  const AuthWrapper({super.key});
+
+  @override
+  State<AuthWrapper> createState() => _AuthWrapperState();
+}
+
+class _AuthWrapperState extends State<AuthWrapper> {
+  bool _hasNavigated = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<AuthController>(
+      builder: (context, authController, child) {
+        // Show loading while checking auth state
+        if (!authController.isInitialized) {
+          return Scaffold(
+            backgroundColor: AppColors.primary,
+            body: const Center(
+              child: CircularProgressIndicator(
+                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              ),
+            ),
+          );
+        }
+
+        // Navigate based on auth state (only once)
+        if (!_hasNavigated) {
+          _hasNavigated = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              final route = authController.isLoggedIn
+                  ? AppRoutes.home
+                  : AppRoutes.login;
+              Navigator.of(context).pushReplacementNamed(route);
+            }
+          });
+        }
+
+        return Scaffold(
+          backgroundColor: AppColors.primary,
+          body: const Center(
+            child: CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -1,14 +1,33 @@
-gradle-wrapper.jar
-/.gradle
-/captures/
-/gradlew
-/gradlew.bat
-/local.properties
-GeneratedPluginRegistrant.java
+# Flutter build
+build/
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Gradle cache
+.gradle/
 .cxx/
 
-# Remember to never publicly share your keystore.
-# See https://flutter.dev/to/reference-keystore
+# IDE
+.vscode/
+.idea/
+
+# Android Studio Captures
+captures/
+
+# Local machine configs
+local.properties
+
+# Generated files
+GeneratedPluginRegistrant.java
+
+# Keystore & signing (bảo mật)
 key.properties
 **/*.keystore
 **/*.jks
+
+# Firebase / keys (đề phòng)
+google-services.json
+GoogleService-Info.plist
+*.env

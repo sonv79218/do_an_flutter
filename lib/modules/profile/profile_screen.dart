@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../state/profile_controller.dart';
+import '../../state/auth_controller.dart';
 import '../../config/app_routes.dart';
 import '../../config/app_colors.dart';
 import 'widget/avatar_card.dart';
@@ -283,8 +284,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   /// Logout and navigate to login screen
-  void _logout() {
-    Navigator.pushReplacementNamed(context, AppRoutes.login);
+  Future<void> _logout() async {
+    final authController = context.read<AuthController>();
+    await authController.signOut();
+    if (mounted) {
+      Navigator.pushReplacementNamed(context, AppRoutes.login);
+    }
   }
 
   @override

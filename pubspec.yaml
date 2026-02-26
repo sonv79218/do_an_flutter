@@ -30,17 +30,30 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  image_picker: ^0.8.7+5
-  path_provider: ^2.1.5
-  shared_preferences: ^2.1.1
+  http: ^1.2.0
+  # Firebase
   firebase_core: ^3.7.0
-  provider: ^6.0.5
   firebase_auth: ^5.3.2
   cloud_firestore: ^5.5.0
+  firebase_storage: ^12.4.10
+  
+  # Authentication
   google_sign_in: ^6.2.1
   flutter_facebook_auth: ^7.1.2
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
+  
+  # State Management
+  provider: ^6.0.5
+  
+  # File & Image Handling
+  image_picker: ^0.8.7+5
+  file_picker: ^8.0.0+1
+  
+  # Storage & Preferences
+  path_provider: ^2.1.5
+  shared_preferences: ^2.1.1
+  
+  # Utilities
+  intl: ^0.19.0
   cupertino_icons: ^1.0.8
 
 dev_dependencies:

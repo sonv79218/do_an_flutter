@@ -22,6 +22,24 @@ android {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
+    // Product Flavors for User App and Admin App
+    flavorDimensions += "app"
+
+    productFlavors {
+        create("user") {
+            dimension = "app"
+            applicationId = "com.myapp.user"
+            versionNameSuffix = "-user"
+            resValue("string", "app_name", "Comic Reader")
+        }
+        create("admin") {
+            dimension = "app"
+            applicationId = "com.myapp.admin"
+            versionNameSuffix = "-admin"
+            resValue("string", "app_name", "Comic Admin")
+        }
+    }
+
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.my_app"

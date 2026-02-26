@@ -1,0 +1,168 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ==================== HELPER FUNCTIONS ====================
+    
+    // Check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Get user document
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    // Check if user has specific role
+    function hasRole(role) {
+      return isAuthenticated() && getUserData().role == role;
+    }
+    
+    // Check if user is admin
+    function isAdmin() {
+      return hasRole('admin');
+    }
+    
+    // Check if user is regular user
+    function isUser() {
+      return hasRole('user');
+    }
+    
+    // Check if accessing own document
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Check if trying to modify role field
+    function isModifyingRole() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']);
+    }
+    
+    // ==================== USERS COLLECTION ====================
+    
+    match /users/{userId} {
+      // Anyone can create user document (during registration)
+      // But role must be "user" and uid must match auth uid
+      allow create: if isAuthenticated()
+                    && request.auth.uid == userId
+                    && request.resource.data.role == 'user'
+                    && request.resource.data.uid == userId;
+      
+      // Users can read their own profile
+      // Admins can read any profile
+      allow read: if isOwner(userId) || isAdmin();
+      
+      // Users can update their own profile
+      // BUT cannot modify role field (role is immutable for users)
+      allow update: if isOwner(userId) 
+                    && !isModifyingRole();
+      
+      // Only admins can update role field
+      allow update: if isAdmin();
+      
+      // Users can delete their own profile (optional - be careful)
+      // Admins can delete any profile
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+    
+    // ==================== COMICS COLLECTION ====================
+    
+    match /comics/{comicId} {
+      // Anyone can read comics (public access for reading)
+      allow read: if true;
+      
+      // Only admins can create, update, delete comics
+      allow create, update, delete: if isAdmin();
+      
+      // ==================== CHAPTERS SUBCOLLECTION ====================
+      
+      match /chapters/{chapterId} {
+        // Anyone can read chapters (public access for reading)
+        allow read: if true;
+        
+        // Only admins can create, update, delete chapters
+        allow create, update, delete: if isAdmin();
+      }
+    }
+    
+    // ==================== USER FAVORITES (OPTIONAL) ====================
+    
+    // If you add favorites feature in the future
+    match /users/{userId}/favorites/{favoriteId} {
+      // Users can read/write their own favorites
+      allow read, write: if isOwner(userId);
+      
+      // Admins can read any favorites
+      allow read: if isAdmin();
+    }
+    
+    // ==================== READING HISTORY (OPTIONAL) ====================
+    
+    // If you add reading history feature
+    match /users/{userId}/reading_history/{historyId} {
+      // Users can read/write their own history
+      allow read, write: if isOwner(userId);
+      
+      // Admins can read any history
+      allow read: if isAdmin();
+    }
+    
+    // ==================== DENY ALL OTHER PATHS ====================
+    
+    // Explicitly deny access to any other collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+// ==================== FIREBASE STORAGE RULES ====================
+// Deploy this separately to Firebase Storage
+
+/*
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+             firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    
+    // Comics storage
+    match /comics/{comicId}/{allPaths=**} {
+      // Anyone can read (public access for comic images/files)
+      allow read: if true;
+      
+      // Only admins can write (upload/delete)
+      allow write: if isAdmin();
+    }
+    
+    // User uploads (profile pictures, etc.)
+    match /users/{userId}/{allPaths=**} {
+      // Users can read/write their own files
+      allow read, write: if request.auth.uid == userId;
+      
+      // Admins can read any files
+      allow read: if isAdmin();
+    }
+    
+    // Deny all other paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
+*/
+
+
+
+

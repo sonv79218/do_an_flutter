@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../core/controllers/auth_controller.dart';
+import '../../../core/services/library_service.dart';
+import '../../../data/models/library_item.dart';
+import '../../../data/models/comic.dart';
+import '../../../data/models/chapter.dart';
+import 'chapter_reader_screen.dart';
 
 /// User Library Screen
-/// Shows reading history, favorites, and bookmarks
+/// Shows reading history, favorites, and currently reading
 class UserLibraryScreen extends StatefulWidget {
   const UserLibraryScreen({super.key});
 
@@ -14,6 +20,7 @@ class UserLibraryScreen extends StatefulWidget {
 class _UserLibraryScreenState extends State<UserLibraryScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  final LibraryService _libraryService = LibraryService();
 
   @override
   void initState() {
@@ -27,8 +34,24 @@ class _UserLibraryScreenState extends State<UserLibraryScreen>
     super.dispose();
   }
 
+  String? _getUserId() {
+    final authController = context.read<AuthController>();
+    return authController.user?.uid;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final userId = _getUserId();
+
+    if (userId == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Thư viện')),
+        body: const Center(
+          child: Text('Vui lòng đăng nhập'),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Thư viện'),
@@ -44,108 +67,381 @@ class _UserLibraryScreenState extends State<UserLibraryScreen>
       body: TabBarView(
         controller: _tabController,
         children: [
-          _buildReadingList(),
-          _buildFavoritesList(),
-          _buildHistoryList(),
+          _buildCurrentlyReading(userId),
+          _buildFavorites(userId),
+          _buildHistory(userId),
         ],
       ),
     );
   }
 
-  Widget _buildReadingList() {
+  /// Build Currently Reading tab
+  Widget _buildCurrentlyReading(String userId) {
+    return StreamBuilder<List<LibraryItem>>(
+      stream: _libraryService.getCurrentlyReading(userId),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text('Lỗi: ${snapshot.error}'),
+          );
+        }
+
+        final items = snapshot.data ?? [];
+
+        if (items.isEmpty) {
+          return _buildEmptyState(
+            icon: Icons.menu_book_outlined,
+            title: 'Chưa có truyện đang đọc',
+            subtitle: 'Bắt đầu đọc để thêm vào đây',
+          );
+        }
+
+        return _buildLibraryList(userId, items);
+      },
+    );
+  }
+
+  /// Build Favorites tab
+  Widget _buildFavorites(String userId) {
+    return StreamBuilder<List<LibraryItem>>(
+      stream: _libraryService.getFavorites(userId),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text('Lỗi: ${snapshot.error}'),
+          );
+        }
+
+        final items = snapshot.data ?? [];
+
+        if (items.isEmpty) {
+          return _buildEmptyState(
+            icon: Icons.favorite_border,
+            title: 'Chưa có truyện yêu thích',
+            subtitle: 'Thêm truyện vào yêu thích để xem lại',
+          );
+        }
+
+        return _buildLibraryList(userId, items);
+      },
+    );
+  }
+
+  /// Build History tab
+  Widget _buildHistory(String userId) {
+    return StreamBuilder<List<LibraryItem>>(
+      stream: _libraryService.getReadingHistory(userId),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text('Lỗi: ${snapshot.error}'),
+          );
+        }
+
+        final items = snapshot.data ?? [];
+
+        if (items.isEmpty) {
+          return _buildEmptyState(
+            icon: Icons.history,
+            title: 'Chưa có lịch sử đọc',
+            subtitle: 'Lịch sử đọc sẽ được lưu tự động',
+          );
+        }
+
+        return _buildLibraryList(userId, items);
+      },
+    );
+  }
+
+  /// Build empty state widget
+  Widget _buildEmptyState({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.menu_book_outlined,
-            size: 64,
-            color: Colors.grey[400],
-          ),
+          Icon(icon, size: 64, color: Colors.grey[400]),
           const SizedBox(height: 16),
           Text(
-            'Chưa có truyện đang đọc',
-            style: TextStyle(
-              fontSize: 16,
-              color: Colors.grey[600],
-            ),
+            title,
+            style: TextStyle(fontSize: 16, color: Colors.grey[600]),
           ),
           const SizedBox(height: 8),
           Text(
-            'Bắt đầu đọc để thêm vào đây',
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey[500],
-            ),
+            subtitle,
+            style: TextStyle(fontSize: 14, color: Colors.grey[500]),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildFavoritesList() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.favorite_border,
-            size: 64,
-            color: Colors.grey[400],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Chưa có truyện yêu thích',
-            style: TextStyle(
-              fontSize: 16,
-              color: Colors.grey[600],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Thêm truyện vào yêu thích để xem lại',
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey[500],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHistoryList() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.history,
-            size: 64,
-            color: Colors.grey[400],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Chưa có lịch sử đọc',
-            style: TextStyle(
-              fontSize: 16,
-              color: Colors.grey[600],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Lịch sử đọc sẽ được lưu tự động',
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey[500],
-            ),
-          ),
-        ],
-      ),
+  /// Build library list with comic details
+  Widget _buildLibraryList(String userId, List<LibraryItem> items) {
+    return ListView.builder(
+      padding: const EdgeInsets.all(8),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        return _LibraryComicCard(
+          userId: userId,
+          libraryItem: items[index],
+          libraryService: _libraryService,
+        );
+      },
     );
   }
 }
 
+/// Individual comic card in library
+class _LibraryComicCard extends StatefulWidget {
+  final String userId;
+  final LibraryItem libraryItem;
+  final LibraryService libraryService;
 
+  const _LibraryComicCard({
+    required this.userId,
+    required this.libraryItem,
+    required this.libraryService,
+  });
 
+  @override
+  State<_LibraryComicCard> createState() => _LibraryComicCardState();
+}
 
+class _LibraryComicCardState extends State<_LibraryComicCard> {
+  Comic? _comic;
+  bool _isLoading = true;
+  bool _isFavorite = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadComic();
+  }
+
+  Future<void> _loadComic() async {
+    try {
+      // Fetch comic data from Firestore
+      final doc = await FirebaseFirestore.instance
+          .collection('comics')
+          .doc(widget.libraryItem.comicId)
+          .get();
+
+      if (doc.exists && mounted) {
+        setState(() {
+          _comic = Comic.fromFirestore(doc);
+          _isFavorite = widget.libraryItem.isFavorite;
+          _isLoading = false;
+        });
+      } else if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    try {
+      final newFavoriteStatus = !_isFavorite;
+      await widget.libraryService.toggleFavorite(
+        userId: widget.userId,
+        comicId: widget.libraryItem.comicId,
+        isFavorite: newFavoriteStatus,
+      );
+      if (mounted) {
+        setState(() {
+          _isFavorite = newFavoriteStatus;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              newFavoriteStatus ? 'Đã thêm vào yêu thích' : 'Đã xóa khỏi yêu thích',
+            ),
+            duration: const Duration(seconds: 1),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _navigateToChapter() async {
+    if (_comic == null) return;
+
+    try {
+      // Fetch the chapter data
+      final chapterDoc = await FirebaseFirestore.instance
+          .collection('comics')
+          .doc(widget.libraryItem.comicId)
+          .collection('chapters')
+          .doc(widget.libraryItem.lastChapterId)
+          .get();
+
+      if (chapterDoc.exists && mounted) {
+        final chapter = Chapter.fromFirestore(chapterDoc);
+
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ChapterReaderScreen(
+              comic: _comic!,
+              chapter: chapter,
+            ),
+          ),
+        );
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Chương không tồn tại')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi: $e')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Card(
+        child: SizedBox(
+          height: 100,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
+    }
+
+    if (_comic == null) {
+      return const SizedBox.shrink();
+    }
+
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+      child: InkWell(
+        onTap: _navigateToChapter,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              // Comic Cover
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  _comic!.coverUrl,
+                  width: 60,
+                  height: 80,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) {
+                    return Container(
+                      width: 60,
+                      height: 80,
+                      color: Colors.grey[300],
+                      child: const Icon(Icons.image, color: Colors.grey),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              // Comic Info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _comic!.title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Chương ${widget.libraryItem.lastChapterNumber}',
+                      style: TextStyle(
+                        color: Colors.grey[600],
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    // Progress bar
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: widget.libraryItem.progress,
+                              backgroundColor: Colors.grey[300],
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                widget.libraryItem.progress >= 1.0
+                                    ? Colors.green
+                                    : Colors.orange,
+                              ),
+                              minHeight: 6,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${(widget.libraryItem.progress * 100).toStringAsFixed(0)}%',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              // Favorite Button
+              IconButton(
+                icon: Icon(
+                  _isFavorite ? Icons.favorite : Icons.favorite_border,
+                  color: _isFavorite ? Colors.red : Colors.grey,
+                ),
+                onPressed: _toggleFavorite,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

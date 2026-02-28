@@ -336,13 +336,47 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
     );
 
     if (result != null && result.files.isNotEmpty) {
+      int addedCount = 0;
+      int duplicateCount = 0;
+
       setState(() {
         for (final file in result.files) {
           if (file.path != null) {
-            _selectedImages.add(File(file.path!));
+            // Check for duplicate by comparing file path
+            final isDuplicate = _selectedImages.any(
+              (existingFile) => existingFile.path == file.path,
+            );
+
+            if (!isDuplicate) {
+              _selectedImages.add(File(file.path!));
+              addedCount++;
+            } else {
+              duplicateCount++;
+            }
           }
         }
       });
+
+      // Show feedback to user
+      if (!mounted) return;
+
+      String message = '';
+      if (addedCount > 0 && duplicateCount > 0) {
+        message = 'Đã thêm $addedCount ảnh mới, bỏ qua $duplicateCount ảnh trùng lặp';
+      } else if (addedCount > 0) {
+        message = 'Đã thêm $addedCount ảnh';
+      } else if (duplicateCount > 0) {
+        message = 'Tất cả ảnh đã tồn tại, không thêm mới';
+      }
+
+      if (message.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(message),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
     }
   }
 

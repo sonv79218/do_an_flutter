@@ -6,9 +6,8 @@ import 'admin_dashboard_screen.dart';
 import 'comic_management_screen.dart';
 import 'admin_statistics_screen.dart';
 import 'admin_profile_screen.dart';
-
-/// Admin Home Screen with Drawer Navigation
-/// Main screen for Admin App (content management)
+//Lý do dùng StatefulWidget:
+//Vì có _currentIndex để đổi tab.
 class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
 
@@ -32,6 +31,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        // tên trang động theo mục đang xem
         title: Text(_getTitle()),
         actions: [
           Padding(
@@ -59,6 +59,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 child: Icon(Icons.admin_panel_settings, size: 32),
               ),
             ),
+            // trang chủ
             ListTile(
               leading: const Icon(Icons.dashboard),
               title: const Text('Dashboard'),
@@ -70,6 +71,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 Navigator.pop(context);
               },
             ),
+            // quản lý truyện
             ListTile(
               leading: const Icon(Icons.book),
               title: const Text('Quản lý truyện'),
@@ -81,6 +83,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 Navigator.pop(context);
               },
             ),
+            // thống kê
             ListTile(
               leading: const Icon(Icons.bar_chart),
               title: const Text('Thống kê'),
@@ -93,6 +96,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               },
             ),
             const Divider(),
+            // tài khoản
             ListTile(
               leading: const Icon(Icons.person),
               title: const Text('Tài khoản'),
@@ -104,6 +108,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 Navigator.pop(context);
               },
             ),
+            //đăng xuất
             ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Đăng xuất'),

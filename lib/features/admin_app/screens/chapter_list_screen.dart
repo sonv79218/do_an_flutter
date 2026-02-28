@@ -119,7 +119,8 @@ class ChapterListScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 4),
-            Text('${chapter.imageCount} ảnh • ${chapter.fileSizeMB.toStringAsFixed(1)} MB'),
+            // Text('${chapter.imageCount} ảnh • ${chapter.fileSizeMB.toStringAsFixed(1)} MB'),
+            Text('${chapter.imageCount} ảnh'),
             const SizedBox(height: 4),
             Text(
               'Ngày tạo: ${_formatDate(chapter.createdAt)}',

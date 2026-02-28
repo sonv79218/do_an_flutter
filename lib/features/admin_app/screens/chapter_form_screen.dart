@@ -1,13 +1,13 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../data/models/comic.dart';
 import '../../../data/models/chapter.dart';
+import '../../../services/cloudinary_service.dart';
 
 /// Chapter Form Screen for Admin
-/// Create or Edit chapter with ZIP upload
+/// Create or Edit chapter with multiple image uploads
 class ChapterFormScreen extends StatefulWidget {
   final Comic comic;
   final Chapter? chapter; // null = create, non-null = edit
@@ -25,17 +25,17 @@ class ChapterFormScreen extends StatefulWidget {
 class _ChapterFormScreenState extends State<ChapterFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseStorage _storage = FirebaseStorage.instance;
 
   late TextEditingController _numberController;
   late TextEditingController _titleController;
-  late TextEditingController _imageCountController;
 
   bool _isFree = false;
-  File? _zipFile;
-  String? _existingZipUrl;
+  List<File> _selectedImages = [];
+  List<String> _existingImageUrls = [];
   bool _isLoading = false;
   double _uploadProgress = 0.0;
+  int _uploadedCount = 0;
+  int _totalImages = 0;
 
   @override
   void initState() {
@@ -46,13 +46,10 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
     _titleController = TextEditingController(
       text: widget.chapter?.title ?? '',
     );
-    _imageCountController = TextEditingController(
-      text: widget.chapter?.imageCount.toString() ?? '',
-    );
 
     if (widget.chapter != null) {
       _isFree = widget.chapter!.isFree;
-      _existingZipUrl = widget.chapter!.zipUrl;
+      _existingImageUrls = List.from(widget.chapter!.imageUrls);
     }
   }
 
@@ -60,18 +57,17 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
   void dispose() {
     _numberController.dispose();
     _titleController.dispose();
-    _imageCountController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.chapter != null;
+    final hasImages = _selectedImages.isNotEmpty || _existingImageUrls.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(isEdit ? 'Chỉnh sửa chương' : 'Thêm chương mới'),
-        // subtitle: Text(widget.comic.title),
       ),
       body: Form(
         key: _formKey,
@@ -115,27 +111,6 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
             ),
             const SizedBox(height: 16),
 
-            // Image Count
-            TextFormField(
-              controller: _imageCountController,
-              decoration: const InputDecoration(
-                labelText: 'Số lượng ảnh *',
-                border: OutlineInputBorder(),
-                helperText: 'Tổng số ảnh trong chương',
-              ),
-              keyboardType: TextInputType.number,
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Vui lòng nhập số lượng ảnh';
-                }
-                if (int.tryParse(value) == null) {
-                  return 'Số lượng không hợp lệ';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-
             // Is Free Switch
             SwitchListTile(
               title: const Text('Miễn phí'),
@@ -149,7 +124,7 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
             ),
             const SizedBox(height: 16),
 
-            // ZIP File Upload
+            // Image Upload Section
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -157,7 +132,7 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'File ZIP chương',
+                      'Ảnh chương (JPG, PNG, WEBP)',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -165,14 +140,113 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'File ZIP chứa tất cả ảnh của chương',
+                      'Chọn nhiều ảnh để tải lên',
                       style: TextStyle(
                         fontSize: 14,
                         color: Colors.grey[600],
                       ),
                     ),
                     const SizedBox(height: 16),
-                    if (_zipFile != null)
+
+                    // Selected Images Preview
+                    if (_selectedImages.isNotEmpty) ...[
+                      Text(
+                        'Đã chọn ${_selectedImages.length} ảnh mới:',
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 80,
+                        child: ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _selectedImages.length,
+                          itemBuilder: (context, index) {
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Stack(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.file(
+                                      _selectedImages[index],
+                                      width: 80,
+                                      height: 80,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 0,
+                                    right: 0,
+                                    child: GestureDetector(
+                                      onTap: () {
+                                        setState(() {
+                                          _selectedImages.removeAt(index);
+                                        });
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.all(2),
+                                        decoration: const BoxDecoration(
+                                          color: Colors.red,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.close,
+                                          size: 16,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // Existing Images Preview (Edit mode)
+                    if (_existingImageUrls.isNotEmpty) ...[
+                      Text(
+                        '${_existingImageUrls.length} ảnh hiện có:',
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 80,
+                        child: ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _existingImageUrls.length,
+                          itemBuilder: (context, index) {
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.network(
+                                  _existingImageUrls[index],
+                                  width: 80,
+                                  height: 80,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) {
+                                    return Container(
+                                      width: 80,
+                                      height: 80,
+                                      color: Colors.grey[300],
+                                      child: const Icon(Icons.broken_image),
+                                    );
+                                  },
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // Image Count Display
+                    if (hasImages) ...[
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
@@ -182,73 +256,43 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.folder_zip, color: Colors.green),
+                            const Icon(Icons.image, color: Colors.green),
                             const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _zipFile!.path.split('/').last,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${(_zipFile!.lengthSync() / (1024 * 1024)).toStringAsFixed(2)} MB',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey[600],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.close),
-                              onPressed: () {
-                                setState(() {
-                                  _zipFile = null;
-                                });
-                              },
-                            ),
-                          ],
-                        ),
-                      )
-                    else if (_existingZipUrl != null)
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.blue[50],
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.blue),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.cloud_done, color: Colors.blue),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                'File ZIP đã được tải lên',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
+                            Text(
+                              'Tổng số ảnh: ${_selectedImages.length + _existingImageUrls.length}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Colors.green,
                               ),
                             ),
                           ],
                         ),
                       ),
-                    const SizedBox(height: 12),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // Pick Images Button
                     ElevatedButton.icon(
-                      onPressed: _pickZipFile,
-                      icon: const Icon(Icons.upload_file),
-                      label: Text(_zipFile == null && _existingZipUrl == null
-                          ? 'Chọn file ZIP *'
-                          : 'Thay đổi file ZIP'),
+                      onPressed: _pickImages,
+                      icon: const Icon(Icons.add_photo_alternate),
+                      label: const Text('Chọn ảnh'),
                       style: ElevatedButton.styleFrom(
                         minimumSize: const Size(double.infinity, 48),
                       ),
                     ),
+
+                    // Clear Images Button (if in edit mode)
+                    if (isEdit && _selectedImages.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () {
+                          setState(() {
+                            _selectedImages.clear();
+                          });
+                        },
+                        child: const Text('Hủy ảnh mới'),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -260,7 +304,7 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
               LinearProgressIndicator(value: _uploadProgress),
               const SizedBox(height: 8),
               Text(
-                'Đang tải lên: ${(_uploadProgress * 100).toStringAsFixed(0)}%',
+                'Đang tải lên: $_uploadedCount/$_totalImages ảnh (${(_uploadProgress * 100).toStringAsFixed(0)}%)',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.grey[600]),
               ),
@@ -284,15 +328,20 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
     );
   }
 
-  Future<void> _pickZipFile() async {
+  Future<void> _pickImages() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['zip'],
+      allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
+      allowMultiple: true,
     );
 
     if (result != null && result.files.isNotEmpty) {
       setState(() {
-        _zipFile = File(result.files.first.path!);
+        for (final file in result.files) {
+          if (file.path != null) {
+            _selectedImages.add(File(file.path!));
+          }
+        }
       });
     }
   }
@@ -302,10 +351,13 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
       return;
     }
 
-    if (_zipFile == null && _existingZipUrl == null) {
+    final hasNewImages = _selectedImages.isNotEmpty;
+    final hasExistingImages = _existingImageUrls.isNotEmpty;
+
+    if (!hasNewImages && !hasExistingImages) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Vui lòng chọn file ZIP'),
+          content: Text('Vui lòng chọn ít nhất một ảnh'),
           backgroundColor: Colors.red,
         ),
       );
@@ -315,10 +367,59 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
     setState(() {
       _isLoading = true;
       _uploadProgress = 0.0;
+      _uploadedCount = 0;
+      _totalImages = _selectedImages.length;
     });
 
     try {
       final isEdit = widget.chapter != null;
+      final chapterNumber = int.parse(_numberController.text);
+
+      // Check for duplicate chapter number (only for new chapters or changed numbers)
+      final existingChapters = await _firestore
+          .collection('comics')
+          .doc(widget.comic.id)
+          .collection('chapters')
+          .where('number', isEqualTo: chapterNumber)
+          .get();
+
+      if (existingChapters.docs.isNotEmpty) {
+        // If editing, check if it's the same document
+        if (isEdit && existingChapters.docs.first.id == widget.chapter!.id) {
+          // Allow update of same chapter
+        } else {
+          throw Exception('Chương số $chapterNumber đã tồn tại');
+        }
+      }
+
+      // Upload new images if any
+      List<String> imageUrls = List.from(_existingImageUrls);
+
+      if (hasNewImages) {
+        // Use Future.wait for parallel uploads with Cloudinary
+        final uploadFutures = <Future<String>>[];
+
+        for (int i = 0; i < _selectedImages.length; i++) {
+          final file = _selectedImages[i];
+
+          uploadFutures.add(
+            CloudinaryService.uploadImage(file).then((url) {
+              if (mounted) {
+                setState(() {
+                  _uploadedCount++;
+                  _uploadProgress = _uploadedCount / _totalImages;
+                });
+              }
+              return url;
+            }),
+          );
+        }
+
+        // Wait for all uploads to complete
+        final uploadedUrls = await Future.wait(uploadFutures);
+        imageUrls = uploadedUrls;
+      }
+
       final docRef = isEdit
           ? _firestore
               .collection('comics')
@@ -331,38 +432,14 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
               .collection('chapters')
               .doc();
 
-      // Upload ZIP file if new file selected
-      String zipUrl = _existingZipUrl ?? '';
-      double fileSizeMB = 0.0;
-
-      if (_zipFile != null) {
-        final chapterNumber = int.parse(_numberController.text);
-        final storageRef = _storage.ref().child(
-              'comics/${widget.comic.id}/chapters/chap_$chapterNumber.zip',
-            );
-
-        final uploadTask = storageRef.putFile(_zipFile!);
-
-        uploadTask.snapshotEvents.listen((snapshot) {
-          setState(() {
-            _uploadProgress = snapshot.bytesTransferred / snapshot.totalBytes;
-          });
-        });
-
-        await uploadTask;
-        zipUrl = await storageRef.getDownloadURL();
-        fileSizeMB = _zipFile!.lengthSync() / (1024 * 1024);
-      }
-
       // Create chapter object
       final now = DateTime.now();
       final chapter = Chapter(
         id: docRef.id,
-        number: int.parse(_numberController.text),
+        number: chapterNumber,
         title: _titleController.text.trim(),
-        zipUrl: zipUrl,
-        imageCount: int.parse(_imageCountController.text),
-        fileSizeMB: fileSizeMB,
+        imageUrls: imageUrls,
+        imageCount: imageUrls.length,
         isFree: _isFree,
         createdAt: widget.chapter?.createdAt ?? now,
         updatedAt: now,
@@ -398,14 +475,12 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
         ),
       );
     } finally {
-      setState(() {
-        _isLoading = false;
-        _uploadProgress = 0.0;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _uploadProgress = 0.0;
+        });
+      }
     }
   }
 }
-
-
-
-

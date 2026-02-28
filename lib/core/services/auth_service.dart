@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/user_model.dart';
-
+// lớp làm việc với firebase auth và firestore để quản lý user, role, coins, v.v
 /// Authentication Service with role-based authorization
 /// Handles Firebase Auth + Firestore user profile creation
 /// 

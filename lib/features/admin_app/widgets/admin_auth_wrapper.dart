@@ -15,7 +15,8 @@ class AdminAuthWrapper extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<AuthController>(
       builder: (context, authController, child) {
-        // 1. Waiting for initialization
+        // nếu authController chưa khởi tạo xong (ví dụ: đang kiểm tra trạng thái đăng nhập
+        // thì sẽ hiển thị một ô tròn xoay
         if (!authController.isInitialized) {
           return const Scaffold(
             body: Center(
@@ -24,20 +25,18 @@ class AdminAuthWrapper extends StatelessWidget {
           );
         }
 
-        // 2. User not authenticated → Show Login
+        // 2. nếu người dùng chưa đăng nhập → hiển thị màn hình login
         if (!authController.isAuthenticated) {
           return const LoginScreen();
         }
 
-        // 3. User authenticated → Check role
-        
-        // ⚠️ SECURITY CHECK: Only allow role = "admin" in Admin App
+        // 3. nếu người dùng đã đăng nhập → kiểm tra vai trò
+        // nếu vai trò của người dùng không phải là admin → hiển thị màn hình từ chối truy cập
         if (authController.userRole != UserRole.admin) {
-          // User has regular user or other role → Deny access
           return _buildAccessDeniedScreen(context, authController);
         }
 
-        // 4. Admin is valid → Show admin home
+        // 4. nếu người dùng có vai trò admin → hiêển thị màn hình admin home
         return const AdminHomeScreen();
       },
     );

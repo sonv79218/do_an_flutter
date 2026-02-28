@@ -16,46 +16,6 @@ class AdminDashboardScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // Welcome Card
-            // Card(
-            //   child: Padding(
-            //     padding: const EdgeInsets.all(16),
-            //     child: Column(
-            //       crossAxisAlignment: CrossAxisAlignment.start,
-            //       children: [
-            //         Row(
-            //           children: [
-            //             const Icon(Icons.admin_panel_settings, size: 32),
-            //             const SizedBox(width: 12),
-            //             Column(
-            //               crossAxisAlignment: CrossAxisAlignment.start,
-            //               children: [
-            //                 const Text(
-            //                   'Admin Dashboard',
-            //                   style: TextStyle(
-            //                     fontSize: 20,
-            //                     fontWeight: FontWeight.bold,
-            //                   ),
-            //                 ),
-            //                 Text(
-            //                   'Quản lý nội dung truyện tranh',
-            //                   style: TextStyle(
-            //                     fontSize: 14,
-            //                     color: Colors.grey[600],
-            //                   ),
-            //                 ),
-            //               ],
-            //             ),
-            //           ],
-            //         ),
-            //       ],
-            //     ),
-            //   ),
-            // ),
-            //
-            // const SizedBox(height: 16),
-
-            // Statistics Cards
             const Text(
               'Thống kê tổng quan',
               style: TextStyle(

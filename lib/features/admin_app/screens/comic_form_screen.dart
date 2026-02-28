@@ -3,15 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-// import 'package:my_app/features/admin_app/screens/comic.dart';
 import 'package:my_app/data/models/comic.dart';
 import 'package:my_app/features/admin_app/screens/comic_service.dart';
 import 'package:my_app/features/admin_app/utils/vnd_currency_formatter.dart';
 import 'package:my_app/services/cloudinary_service.dart';
-import 'package:my_app/features/admin_app/utils/vnd_currency_word.dart';
 
-/// Screen for creating or editing a comic
-/// Supports both mobile and web
+
 class ComicFormScreen extends StatefulWidget {
   final Comic? comic;
 
@@ -410,28 +407,6 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
     );
   }
 
-  // Future<void> _pickCoverImage() async {
-  //   try {
-  //     final XFile? image = await _imagePicker.pickImage(
-  //       source: ImageSource.gallery,
-  //       maxWidth: 1000,
-  //       maxHeight: 1500,
-  //       imageQuality: 85,
-  //     );
-  //
-  //     if (image != null) {
-  //       setState(() {
-  //         _coverUrl = image.path;
-  //       });
-  //     }
-  //   } catch (e) {
-  //     if (mounted) {
-  //       ScaffoldMessenger.of(context).showSnackBar(
-  //         SnackBar(content: Text('Lỗi chọn ảnh: $e')),
-  //       );
-  //     }
-  //   }
-  // }
   Future<void> _pickCoverImage() async {
     try {
       final XFile? image = await _imagePicker.pickImage(

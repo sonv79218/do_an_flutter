@@ -20,7 +20,7 @@ class AuthController extends ChangeNotifier {
   bool _isLoading = false;
   bool _isInitialized = false;
   String? _errorMessage;
-
+// khi đc khởi tạo sẽ chạy hàm _initialize
   AuthController({AuthService? authService})
       : _authService = authService ?? AuthService() {
     _initialize();
@@ -55,16 +55,16 @@ class AuthController extends ChangeNotifier {
   String get userId => _user?.uid ?? '';
   UserRole get userRole => _user?.role ?? UserRole.user;
 
-  // ==================== INITIALIZATION ====================
-
-  /// Initialize auth controller and listen to auth state changes
+  // khi nào trạng thái auth thay đổi (đăng nhập, đăng xuất) thì sẽ gọi hàm _onAuthStateChanged để cập nhật thông tin user
   void _initialize() {
+    // Firebase sẽ emit User? khi có thay đổi.
     _authService.authStateChanges.listen(_onAuthStateChanged);
   }
 
-  /// Handle auth state changes
-  /// Fetches user profile with role from Firestore
+
   Future<void> _onAuthStateChanged(firebase_auth.User? firebaseUser) async {
+    // nếu đọc được firebaseUser là null thì có nghĩa là user đã đăng xuất hoặc chưa đăng nhập, lúc này
+    // ta sẽ set _user = null và _isInitialized = true để thông báo rằng controller đã sẵn sàng nhưng không có user nào đăng nhập
     if (firebaseUser == null) {
       // User logged out
       _user = null;
@@ -73,14 +73,13 @@ class AuthController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-
+    // nêu firebaseUser không null thì có nghĩa là user đã đăng nhập,
+    // lúc này ta sẽ fetch thông tin user từ Firestore để lấy role và các thông tin khác
     try {
-      // Fetch user profile with role from Firestore
       final userProfile = await _authService.getUserProfile(firebaseUser.uid);
-
+      // nếu không tìm thấy document user trong Firestore thì có thể là do user đã đăng nhập nhưng chưa có profile (ví dụ: user được tạo trực tiếp từ Firebase Console mà không qua registration flow),
+      // ta sẽ xử lý trường hợp này bằng cách hiển thị lỗi và không set user
       if (userProfile == null) {
-        // User document doesn't exist - shouldn't happen with proper registration
-        // But handle gracefully for backward compatibility
         _errorMessage = 'User profile not found. Please contact support.';
         _user = null;
         _isInitialized = true;
@@ -88,8 +87,8 @@ class AuthController extends ChangeNotifier {
         return;
       }
 
+      // nếu tìm thấy profile thì set user và thông báo đã khởi tạo xong
       _user = userProfile;
-
       _errorMessage = null;
       _isInitialized = true;
       notifyListeners();

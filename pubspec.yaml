@@ -39,7 +39,6 @@ dependencies:
   
   # Authentication
   google_sign_in: ^6.2.1
-  flutter_facebook_auth: ^7.1.2
   
   # State Management
   provider: ^6.0.5

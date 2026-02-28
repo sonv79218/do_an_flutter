@@ -1,14 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Chapter model - represents metadata stored in Firestore subcollection
-/// ZIP files stored in Firebase Storage
+/// Images stored individually in Firebase Storage
 class Chapter {
   final String id;
   final int number;
   final String title;
-  final String zipUrl; // Firebase Storage URL
+  final List<String> imageUrls; // List of Firebase Storage URLs for images
   final int imageCount;
-  final double fileSizeMB;
   final bool isFree;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -17,9 +16,8 @@ class Chapter {
     required this.id,
     required this.number,
     required this.title,
-    required this.zipUrl,
+    required this.imageUrls,
     required this.imageCount,
-    required this.fileSizeMB,
     required this.isFree,
     required this.createdAt,
     required this.updatedAt,
@@ -31,9 +29,11 @@ class Chapter {
       id: id,
       number: map['number'] as int? ?? 0,
       title: map['title'] as String? ?? '',
-      zipUrl: map['zipUrl'] as String? ?? '',
+      imageUrls: (map['imageUrls'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          [],
       imageCount: map['imageCount'] as int? ?? 0,
-      fileSizeMB: (map['fileSizeMB'] as num?)?.toDouble() ?? 0.0,
       isFree: map['isFree'] as bool? ?? true,
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       updatedAt: (map['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
@@ -51,9 +51,8 @@ class Chapter {
     return {
       'number': number,
       'title': title,
-      'zipUrl': zipUrl,
+      'imageUrls': imageUrls,
       'imageCount': imageCount,
-      'fileSizeMB': fileSizeMB,
       'isFree': isFree,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
@@ -65,9 +64,8 @@ class Chapter {
     String? id,
     int? number,
     String? title,
-    String? zipUrl,
+    List<String>? imageUrls,
     int? imageCount,
-    double? fileSizeMB,
     bool? isFree,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -76,9 +74,8 @@ class Chapter {
       id: id ?? this.id,
       number: number ?? this.number,
       title: title ?? this.title,
-      zipUrl: zipUrl ?? this.zipUrl,
+      imageUrls: imageUrls ?? this.imageUrls,
       imageCount: imageCount ?? this.imageCount,
-      fileSizeMB: fileSizeMB ?? this.fileSizeMB,
       isFree: isFree ?? this.isFree,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -91,25 +88,14 @@ class Chapter {
       id: '',
       number: 0,
       title: '',
-      zipUrl: '',
+      imageUrls: [],
       imageCount: 0,
-      fileSizeMB: 0.0,
       isFree: true,
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     );
   }
 
-  /// Format file size for display
-  String get formattedSize {
-    if (fileSizeMB < 1) {
-      return '${(fileSizeMB * 1024).toStringAsFixed(2)} KB';
-    }
-    return '${fileSizeMB.toStringAsFixed(2)} MB';
-  }
+  /// Get cover image URL (first image)
+  String? get coverImageUrl => imageUrls.isNotEmpty ? imageUrls.first : null;
 }
-
-
-
-
-

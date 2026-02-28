@@ -7,9 +7,9 @@ import 'widgets/admin_auth_wrapper.dart';
 
 /// Main entry point for ADMIN APP
 /// For content management - blocks regular users
+///
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
   // Initialize Firebase
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
@@ -24,6 +24,8 @@ class AdminApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
+      // tạo một instance của AuthController
+      // AuthController sẽ quản lý trạng thái xác thực của người dùng trong ứng dụng
       create: (_) => AuthController(),
       child: MaterialApp(
         title: 'Comic Admin',
@@ -48,5 +50,7 @@ class AdminApp extends StatelessWidget {
     );
   }
 }
+
+
 
 

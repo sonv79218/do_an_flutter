@@ -22,23 +22,63 @@ class ChapterReaderScreen extends StatefulWidget {
 class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
   bool _showUI = true;
   int _currentPage = 0;
+  late PageController _pageController;
 
   @override
   void initState() {
     super.initState();
     // Set fullscreen mode
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _pageController = PageController();
   }
 
   @override
   void dispose() {
     // Restore system UI
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    _pageController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final imageUrls = widget.chapter.imageUrls;
+
+    // Empty state
+    if (imageUrls.isEmpty) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          iconTheme: const IconThemeData(color: Colors.white),
+          title: Text(
+            'Chương ${widget.chapter.number}',
+            style: const TextStyle(color: Colors.white),
+          ),
+        ),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.image_not_supported,
+                size: 80,
+                color: Colors.grey[600],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Chưa có ảnh cho chương này',
+                style: TextStyle(
+                  color: Colors.grey[400],
+                  fontSize: 16,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(
@@ -49,76 +89,60 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
         },
         child: Stack(
           children: [
-            // Content Area
-            Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Reader Info (when no ZIP extraction implemented)
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.menu_book,
-                          size: 80,
-                          color: Colors.grey[600],
-                        ),
-                        const SizedBox(height: 24),
-                        Text(
-                          widget.comic.title,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
+            // Image PageView
+            PageView.builder(
+              controller: _pageController,
+              itemCount: imageUrls.length,
+              onPageChanged: (index) {
+                setState(() {
+                  _currentPage = index;
+                });
+              },
+              itemBuilder: (context, index) {
+                return InteractiveViewer(
+                  minScale: 1.0,
+                  maxScale: 4.0,
+                  child: Center(
+                    child: Image.network(
+                      imageUrls[index],
+                      fit: BoxFit.contain,
+                      loadingBuilder: (context, child, loadingProgress) {
+                        if (loadingProgress == null) return child;
+                        return Center(
+                          child: CircularProgressIndicator(
+                            value: loadingProgress.expectedTotalBytes != null
+                                ? loadingProgress.cumulativeBytesLoaded /
+                                    loadingProgress.expectedTotalBytes!
+                                : null,
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              Colors.white,
+                            ),
                           ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Chương ${widget.chapter.number}: ${widget.chapter.title}',
-                          style: TextStyle(
-                            color: Colors.grey[400],
-                            fontSize: 16,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 32),
-                        Text(
-                          'Đang tải nội dung...',
-                          style: TextStyle(
-                            color: Colors.grey[500],
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        const CircularProgressIndicator(
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                        const SizedBox(height: 32),
-                        Text(
-                          'ZIP URL: ${widget.chapter.zipUrl}',
-                          style: TextStyle(
-                            color: Colors.grey[700],
-                            fontSize: 10,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Ghi chú: Chức năng đọc ZIP sẽ được triển khai trong phiên bản tiếp theo',
-                          style: TextStyle(
-                            color: Colors.grey[600],
-                            fontSize: 12,
-                            fontStyle: FontStyle.italic,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
+                        );
+                      },
+                      errorBuilder: (context, error, stackTrace) {
+                        return Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.broken_image,
+                              size: 80,
+                              color: Colors.grey[600],
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Không thể tải ảnh',
+                              style: TextStyle(
+                                color: Colors.grey[400],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
-                ],
-              ),
+                );
+              },
             ),
 
             // Top Bar (overlays)
@@ -162,11 +186,13 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 Text(
-                                  'Chương ${widget.chapter.number}',
+                                  'Chương ${widget.chapter.number}: ${widget.chapter.title}',
                                   style: TextStyle(
                                     color: Colors.grey[300],
                                     fontSize: 12,
                                   ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ],
                             ),
@@ -214,7 +240,7 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                             onPressed: _previousPage,
                           ),
                           Text(
-                            'Trang ${_currentPage + 1} / ${widget.chapter.imageCount}',
+                            'Trang ${_currentPage + 1} / ${imageUrls.length}',
                             style: const TextStyle(color: Colors.white),
                           ),
                           IconButton(
@@ -239,32 +265,31 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
 
   void _previousPage() {
     if (_currentPage > 0) {
-      setState(() {
-        _currentPage--;
-      });
+      _pageController.previousPage(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
     }
   }
 
   void _nextPage() {
-    if (_currentPage < widget.chapter.imageCount - 1) {
-      setState(() {
-        _currentPage++;
-      });
+    final imageCount = widget.chapter.imageUrls.length;
+    if (_currentPage < imageCount - 1) {
+      _pageController.nextPage(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
     } else {
       _showNextChapterDialog();
     }
   }
 
   void _goToFirstPage() {
-    setState(() {
-      _currentPage = 0;
-    });
+    _pageController.jumpToPage(0);
   }
 
   void _goToLastPage() {
-    setState(() {
-      _currentPage = widget.chapter.imageCount - 1;
-    });
+    _pageController.jumpToPage(widget.chapter.imageUrls.length - 1);
   }
 
   void _showSettings() {
@@ -342,7 +367,6 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     );
   }
 }
-
 
 
 

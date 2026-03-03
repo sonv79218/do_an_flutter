@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:provider/provider.dart';
 import '../../../data/models/comic.dart';
 import '../../../data/models/chapter.dart';
+import '../../../core/controllers/auth_controller.dart';
+import '../../../core/controllers/recharge_controller.dart';
+import '../../../core/services/unlock_service.dart';
 import 'chapter_reader_screen.dart';
 
 /// Comic Detail Screen for User App
@@ -20,11 +24,35 @@ class ComicDetailScreen extends StatefulWidget {
 
 class _ComicDetailScreenState extends State<ComicDetailScreen> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final UnlockService _unlockService = UnlockService();
+  
+  // Track unlocked chapter IDs
+  Set<String> _unlockedChapterIds = {};
+  bool _isLoadingUnlocks = true;
 
   @override
   void initState() {
     super.initState();
     _incrementViewCount();
+    _loadUnlockedChapters();
+  }
+
+  Future<void> _loadUnlockedChapters() async {
+    try {
+      final unlockedIds = await _unlockService.getUnlockedChapterIds(widget.comic.id);
+      if (mounted) {
+        setState(() {
+          _unlockedChapterIds = unlockedIds;
+          _isLoadingUnlocks = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoadingUnlocks = false;
+        });
+      }
+    }
   }
 
   Future<void> _incrementViewCount() async {
@@ -145,6 +173,7 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
                   // Status Badge
                   Wrap(
                     spacing: 8,
+                    runSpacing: 8,
                     children: [
                       Chip(
                         label: Text(_getStatusText(widget.comic.status)),
@@ -158,6 +187,20 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
                           label: Text('Miễn phí'),
                           backgroundColor: Colors.green,
                           labelStyle: TextStyle(color: Colors.white),
+                        )
+                      else
+                        Chip(
+                          label: Text('${widget.comic.coin} xu'),
+                          backgroundColor: Colors.amber,
+                          labelStyle: const TextStyle(
+                            color: Colors.black87,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          avatar: const Icon(
+                            Icons.monetization_on,
+                            size: 16,
+                            color: Colors.black87,
+                          ),
                         ),
                     ],
                   ),
@@ -219,6 +262,12 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
                         ),
                       ),
                       const SizedBox(width: 12),
+                      if (!widget.comic.isFree)
+                        IconButton.filled(
+                          onPressed: _showPurchaseDialog,
+                          icon: const Icon(Icons.lock_open),
+                          tooltip: 'Mua truyện (${widget.comic.coin} xu)',
+                        ),
                       IconButton.filled(
                         onPressed: _toggleFavorite,
                         icon: const Icon(Icons.favorite_border),
@@ -316,34 +365,235 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
   }
 
   Widget _buildChapterTile(Chapter chapter) {
+    final isUnlocked = _unlockedChapterIds.contains(chapter.id);
+    final isLocked = !chapter.isFree && !isUnlocked;
+    
     return ListTile(
       leading: CircleAvatar(
-        child: Text('${chapter.number}'),
+        backgroundColor: isLocked ? Colors.grey[400] : null,
+        child: isLocked
+            ? const Icon(Icons.lock, size: 20)
+            : Text('${chapter.number}'),
       ),
-      title: Text(chapter.title),
+      title: Text(
+        chapter.title,
+        style: TextStyle(
+          color: isLocked ? Colors.grey : null,
+        ),
+      ),
       subtitle: Text(
         'Ngày đăng: ${_formatDate(chapter.createdAt)}',
         style: TextStyle(fontSize: 12, color: Colors.grey[600]),
       ),
-      trailing: chapter.isFree
-          ? const Chip(
-              label: Text('Miễn phí', style: TextStyle(fontSize: 10)),
-              backgroundColor: Colors.green,
-              labelStyle: TextStyle(color: Colors.white),
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            )
-          : null,
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ChapterReaderScreen(
-              comic: widget.comic,
-              chapter: chapter,
+      trailing: _buildChapterBadge(chapter, isUnlocked, isLocked),
+      onTap: () => _onChapterTapped(chapter, isLocked),
+    );
+  }
+
+  /// Build badge showing chapter price/status
+  Widget _buildChapterBadge(Chapter chapter, bool isUnlocked, bool isLocked) {
+    if (chapter.isFree || isUnlocked) {
+      // Free or unlocked - show green badge
+      return const Chip(
+        label: Text('Miễn phí', style: TextStyle(fontSize: 10)),
+        backgroundColor: Colors.green,
+        labelStyle: TextStyle(color: Colors.white),
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      );
+    } else if (isLocked) {
+      // Locked - show price with lock icon
+      return Chip(
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.lock, size: 12, color: Colors.white),
+            const SizedBox(width: 4),
+            Text(
+              '${chapter.coin} xu',
+              style: const TextStyle(fontSize: 10, color: Colors.white),
             ),
+          ],
+        ),
+        backgroundColor: Colors.amber[700],
+        labelStyle: const TextStyle(color: Colors.white),
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      );
+    } else {
+      // Paid but unlocked - show price
+      return Chip(
+        label: Text('${chapter.coin} xu', style: const TextStyle(fontSize: 10)),
+        backgroundColor: Colors.amber,
+        labelStyle: const TextStyle(color: Colors.black87),
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      );
+    }
+  }
+
+  /// Handle chapter tap - check if need to unlock
+  void _onChapterTapped(Chapter chapter, bool isLocked) {
+    if (isLocked) {
+      _showUnlockDialog(chapter);
+    } else {
+      _openChapter(chapter);
+    }
+  }
+
+  /// Show dialog to unlock chapter
+  void _showUnlockDialog(Chapter chapter) {
+    final rechargeController = context.read<RechargeController>();
+    final userCoins = rechargeController.currentCoins;
+    final canAfford = userCoins >= chapter.coin;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Mở khóa chương'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Chương ${chapter.number}: ${chapter.title}'),
+            const SizedBox(height: 8),
+            Text('Giá: ${chapter.coin} xu'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Text('Số dư: '),
+                Text(
+                  '$userCoins xu',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: canAfford ? Colors.green : Colors.red,
+                  ),
+                ),
+              ],
+            ),
+            if (!canAfford) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Bạn không đủ xu',
+                style: TextStyle(
+                  color: Colors.red[700],
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Hủy'),
+          ),
+          if (canAfford)
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                await _unlockChapter(chapter);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Mở khóa'),
+            )
+          else
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                _showInsufficientCoinsDialog();
+              },
+              child: const Text('Nạp xu'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Unlock chapter - deduct coins
+  Future<void> _unlockChapter(Chapter chapter) async {
+    try {
+      final success = await _unlockService.unlockChapter(
+        chapterId: chapter.id,
+        coinCost: chapter.coin,
+        comicId: widget.comic.id,
+        comicTitle: widget.comic.title,
+        chapterNumber: chapter.number,
+      );
+
+      if (!mounted) return;
+
+      if (success) {
+        // Update local state
+        setState(() {
+          _unlockedChapterIds.add(chapter.id);
+        });
+
+        // Update local coin balance
+        final rechargeController = context.read<RechargeController>();
+        rechargeController.updateCoins(
+          rechargeController.currentCoins - chapter.coin,
+        );
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Đã mở khóa chương ${chapter.number} (-${chapter.coin} xu)'),
+            backgroundColor: Colors.green,
           ),
         );
-      },
+
+        // Open the chapter
+        _openChapter(chapter);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lỗi: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  /// Open chapter in reader
+  void _openChapter(Chapter chapter) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ChapterReaderScreen(
+          comic: widget.comic,
+          chapter: chapter,
+        ),
+      ),
+    );
+  }
+
+  /// Show dialog when insufficient coins
+  void _showInsufficientCoinsDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Thông báo'),
+        content: const Text('Bạn cần nạp thêm xu để mở chương này.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Đóng'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              // Navigate to recharge screen
+              // TODO: Add navigation to RechargeScreen
+            },
+            child: const Text('Nạp xu ngay'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -397,15 +647,11 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
       );
 
       if (!mounted) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => ChapterReaderScreen(
-            comic: widget.comic,
-            chapter: chapter,
-          ),
-        ),
-      );
+
+      // Check lock status and delegate to existing logic
+      final isUnlocked = _unlockedChapterIds.contains(chapter.id);
+      final isLocked = !chapter.isFree && !isUnlocked;
+      _onChapterTapped(chapter, isLocked);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -418,6 +664,117 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Tính năng đang phát triển')),
     );
+  }
+
+  /// Show purchase dialog to buy comic with coins
+  void _showPurchaseDialog() {
+    final authController = context.read<AuthController>();
+    final rechargeController = context.read<RechargeController>();
+    
+    final userCoins = rechargeController.currentCoins;
+    final comicPrice = widget.comic.coin;
+    final canAfford = userCoins >= comicPrice;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Mua truyện'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Truyện: ${widget.comic.title}'),
+            const SizedBox(height: 8),
+            Text('Giá: ${widget.comic.coin} xu'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Text('Số dư: '),
+                Text(
+                  '$userCoins xu',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: canAfford ? Colors.green : Colors.red,
+                  ),
+                ),
+              ],
+            ),
+            if (!canAfford) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Bạn không đủ xu',
+                style: TextStyle(
+                  color: Colors.red[700],
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Hủy'),
+          ),
+          if (canAfford)
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(context);
+                await _purchaseComic();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Mua ngay'),
+            )
+          else
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                _showInsufficientCoinsDialog();
+              },
+              child: const Text('Nạp xu'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Purchase comic - deduct coins from user
+  Future<void> _purchaseComic() async {
+    try {
+      final rechargeController = context.read<RechargeController>();
+      
+      // Show loading
+      if (!mounted) return;
+      
+      // TODO: Implement actual purchase logic
+      // For now, show success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Đã mua thành công! -${widget.comic.coin} xu'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      
+      // Update local coins (in real app, this would be done via Firestore)
+      rechargeController.updateCoins(
+        rechargeController.currentCoins - widget.comic.coin,
+      );
+      
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lỗi mua truyện: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 }
 

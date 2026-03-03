@@ -80,7 +80,7 @@ class AuthController extends ChangeNotifier {
       // nếu không tìm thấy document user trong Firestore thì có thể là do user đã đăng nhập nhưng chưa có profile (ví dụ: user được tạo trực tiếp từ Firebase Console mà không qua registration flow),
       // ta sẽ xử lý trường hợp này bằng cách hiển thị lỗi và không set user
       if (userProfile == null) {
-        _errorMessage = 'User profile not found. Please contact support.';
+        _errorMessage = 'Tài khoản không tồn tại. Vui lòng liên hệ hỗ trợ.';
         _user = null;
         _isInitialized = true;
         notifyListeners();
@@ -93,7 +93,12 @@ class AuthController extends ChangeNotifier {
       _isInitialized = true;
       notifyListeners();
     } catch (e) {
-      _errorMessage = 'Failed to load user profile: ${e.toString()}';
+      // Clean error message
+      final errorMsg = e.toString();
+      final cleanMessage = errorMsg.startsWith('Exception: ')
+          ? errorMsg.substring(11)
+          : 'Lỗi tải thông tin người dùng';
+      _setError(cleanMessage);
       _user = null;
       _isInitialized = true;
       notifyListeners();
@@ -124,7 +129,12 @@ class AuthController extends ChangeNotifier {
       _setLoading(false);
       return false;
     } catch (e) {
-      _setError(e.toString());
+      // Clean error message - remove "Exception: " prefix
+      final errorMsg = e.toString();
+      final cleanMessage = errorMsg.startsWith('Exception: ')
+          ? errorMsg.substring(11)
+          : errorMsg;
+      _setError(cleanMessage);
       _setLoading(false);
       return false;
     }
@@ -143,7 +153,12 @@ class AuthController extends ChangeNotifier {
       _setLoading(false);
       return false;
     } catch (e) {
-      _setError(e.toString());
+      // Clean error message
+      final errorMsg = e.toString();
+      final cleanMessage = errorMsg.startsWith('Exception: ')
+          ? errorMsg.substring(11)
+          : errorMsg;
+      _setError(cleanMessage);
       _setLoading(false);
       return false;
     }
@@ -177,7 +192,12 @@ class AuthController extends ChangeNotifier {
       _setLoading(false);
       return false;
     } catch (e) {
-      _setError(e.toString());
+      // Clean error message
+      final errorMsg = e.toString();
+      final cleanMessage = errorMsg.startsWith('Exception: ')
+          ? errorMsg.substring(11)
+          : errorMsg;
+      _setError(cleanMessage);
       _setLoading(false);
       return false;
     }
@@ -199,7 +219,12 @@ class AuthController extends ChangeNotifier {
       _setLoading(false);
       notifyListeners();
     } catch (e) {
-      _setError(e.toString());
+      // Clean error message
+      final errorMsg = e.toString();
+      final cleanMessage = errorMsg.startsWith('Exception: ')
+          ? errorMsg.substring(11)
+          : errorMsg;
+      _setError(cleanMessage);
       _setLoading(false);
       notifyListeners();
     }
@@ -218,7 +243,12 @@ class AuthController extends ChangeNotifier {
       _setLoading(false);
       return true;
     } catch (e) {
-      _setError(e.toString());
+      // Clean error message
+      final errorMsg = e.toString();
+      final cleanMessage = errorMsg.startsWith('Exception: ')
+          ? errorMsg.substring(11)
+          : errorMsg;
+      _setError(cleanMessage);
       _setLoading(false);
       return false;
     }
@@ -241,7 +271,12 @@ class AuthController extends ChangeNotifier {
       _setLoading(false);
       return true;
     } catch (e) {
-      _setError(e.toString());
+      // Clean error message
+      final errorMsg = e.toString();
+      final cleanMessage = errorMsg.startsWith('Exception: ')
+          ? errorMsg.substring(11)
+          : errorMsg;
+      _setError(cleanMessage);
       _setLoading(false);
       return false;
     }
@@ -282,7 +317,12 @@ class AuthController extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      _setError('Failed to refresh profile: ${e.toString()}');
+      // Clean error message
+      final errorMsg = e.toString();
+      final cleanMessage = errorMsg.startsWith('Exception: ')
+          ? errorMsg.substring(11)
+          : 'Lỗi làm mới thông tin';
+      _setError(cleanMessage);
     }
   }
 }

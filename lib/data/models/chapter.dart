@@ -8,6 +8,7 @@ class Chapter {
   final String title;
   final List<String> imageUrls; // List of Firebase Storage URLs for images
   final int imageCount;
+  final int coin; // Price in coins (0 if free)
   final bool isFree;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -18,6 +19,7 @@ class Chapter {
     required this.title,
     required this.imageUrls,
     required this.imageCount,
+    required this.coin,
     required this.isFree,
     required this.createdAt,
     required this.updatedAt,
@@ -34,6 +36,7 @@ class Chapter {
               .toList() ??
           [],
       imageCount: map['imageCount'] as int? ?? 0,
+      coin: map['coin'] as int? ?? 0,
       isFree: map['isFree'] as bool? ?? true,
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       updatedAt: (map['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
@@ -53,6 +56,7 @@ class Chapter {
       'title': title,
       'imageUrls': imageUrls,
       'imageCount': imageCount,
+      'coin': coin,
       'isFree': isFree,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
@@ -66,6 +70,7 @@ class Chapter {
     String? title,
     List<String>? imageUrls,
     int? imageCount,
+    int? coin,
     bool? isFree,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -76,6 +81,7 @@ class Chapter {
       title: title ?? this.title,
       imageUrls: imageUrls ?? this.imageUrls,
       imageCount: imageCount ?? this.imageCount,
+      coin: coin ?? this.coin,
       isFree: isFree ?? this.isFree,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -90,6 +96,7 @@ class Chapter {
       title: '',
       imageUrls: [],
       imageCount: 0,
+      coin: 0,
       isFree: true,
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),

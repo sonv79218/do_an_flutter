@@ -392,14 +392,17 @@ class _LibraryComicCardState extends State<_LibraryComicCard> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Chương ${widget.libraryItem.lastChapterNumber}',
+                      'Chương ${widget.libraryItem.lastChapterNumber}' + 
+                      (widget.libraryItem.chapterTotalPages > 0 
+                          ? ' - Trang ${widget.libraryItem.currentPage + 1}/${widget.libraryItem.chapterTotalPages}'
+                          : ''),
                       style: TextStyle(
                         color: Colors.grey[600],
                         fontSize: 12,
                       ),
                     ),
                     const SizedBox(height: 4),
-                    // Progress bar
+                    // Progress bar (global progress across entire comic)
                     Row(
                       children: [
                         Expanded(
@@ -419,7 +422,7 @@ class _LibraryComicCardState extends State<_LibraryComicCard> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '${(widget.libraryItem.progress * 100).toStringAsFixed(0)}%',
+                          '${(widget.libraryItem.progress * 100).toStringAsFixed(1)}%',
                           style: TextStyle(
                             fontSize: 11,
                             color: Colors.grey[600],

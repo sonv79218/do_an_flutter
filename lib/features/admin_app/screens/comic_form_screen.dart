@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:my_app/data/models/comic.dart';
-import 'package:my_app/features/admin_app/screens/comic_service.dart';
-import 'package:my_app/features/admin_app/utils/vnd_currency_formatter.dart';
+import 'package:my_app/core/services/comic_service.dart';
 import 'package:my_app/services/cloudinary_service.dart';
 
 
@@ -28,11 +27,11 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
   late TextEditingController _descriptionController;
   late TextEditingController _authorController;
   late TextEditingController _artistController;
-  late TextEditingController _priceController;
 
   // Form state
   ComicStatus _selectedStatus = ComicStatus.ongoing;
   bool _isFree = true;
+  int _coin = 0; // Base coin price (for reference - chapters can override)
   List<String> _genres = [];
   List<String> _tags = [];
   String? _coverUrl;
@@ -50,14 +49,12 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
     _descriptionController = TextEditingController(text: widget.comic?.description ?? '');
     _authorController = TextEditingController(text: widget.comic?.author ?? '');
     _artistController = TextEditingController(text: widget.comic?.artist ?? '');
-    _priceController = TextEditingController(
-      text: widget.comic?.price.toString() ?? '0',
-    );
 
     // Initialize form state from existing comic
     if (widget.comic != null) {
       _selectedStatus = widget.comic!.status;
       _isFree = widget.comic!.isFree;
+      _coin = widget.comic!.coin;
       _genres = List.from(widget.comic!.genres);
       _tags = List.from(widget.comic!.tags);
       _existingCoverUrl = widget.comic!.coverUrl;
@@ -70,7 +67,6 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
     _descriptionController.dispose();
     _authorController.dispose();
     _artistController.dispose();
-    _priceController.dispose();
     super.dispose();
   }
 
@@ -265,47 +261,13 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
         // Free/Paid toggle
         SwitchListTile(
           title: const Text('Miễn phí'),
-          subtitle: Text(_isFree ? 'Truyện miễn phí' : 'Truyện trả phí'),
+          subtitle: Text(_isFree ? 'Tất cả chương miễn phí' : 'Chương có thể trả phí'),
           value: _isFree,
           onChanged: (value) {
             setState(() => _isFree = value);
           },
         ),
         const SizedBox(height: 16),
-
-        // Price (only if not free)
-        if (!_isFree)
-          TextFormField(
-            controller: _priceController,
-            decoration: const InputDecoration(
-              labelText: 'Giá (VND)',
-              border: OutlineInputBorder(),
-
-              // prefixText: '₫ ',
-            ),
-            keyboardType: TextInputType.number,
-
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              VndCurrencyFormatter(),
-            ],
-            validator: (value) {
-              if (!_isFree) {
-                if (value == null || value.isEmpty) {
-                  return 'Vui lòng nhập giá';
-                }
-                final numericText = value.replaceAll(RegExp(r'[^\d]'), '');
-                final price = int.tryParse(numericText);
-                // final price = int.tryParse(value);
-                if (price == null || price <= 0) {
-                  return 'Giá phải lớn hơn 0';
-                }
-              }
-              return null;
-            },
-          ),
-
-        if (!_isFree) const SizedBox(height: 16),
 
         // Genres
         _buildChipInput(
@@ -453,11 +415,6 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final price = VndCurrencyFormatter.getNumericValue(
-        _priceController.text,
-      ) ?? 0;
-
-
       if (_isEditing) {
         // Update existing comic
         await _comicService.updateComic(
@@ -469,7 +426,7 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
           status: _selectedStatus,
           genres: _genres,
           tags: _tags,
-          price: _isFree ? 0 : price,
+          coin: _coin,
           isFree: _isFree,
           coverUrl: _coverUrl,
         );
@@ -490,10 +447,9 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
           status: _selectedStatus,
           genres: _genres,
           tags: _tags,
-          price: _isFree ? 0 : price,
+          coin: _coin,
           isFree: _isFree,
-          // coverFile: _coverFile!,
-          coverUrl: _coverUrl !,
+          coverUrl: _coverUrl!,
         );
 
         if (mounted) {

@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 import '../../../data/models/comic.dart';
 import '../../../data/models/chapter.dart';
 import '../../../core/controllers/auth_controller.dart';
+import '../../../core/controllers/recharge_controller.dart';
 import '../../../core/services/library_service.dart';
+import '../../../core/services/unlock_service.dart';
 
 /// Chapter Reader Screen for User App
 /// Full-screen reader with image viewing
@@ -29,7 +31,10 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
   late PageController _pageController;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   bool _isLoadingNextChapter = false;
+  bool _isLoadingPreviousChapter = false;
   final LibraryService _libraryService = LibraryService();
+  final UnlockService _unlockService = UnlockService();
+  Set<String> _unlockedChapterIds = {};
 
   @override
   void initState() {
@@ -37,17 +42,41 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     // Set fullscreen mode
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _pageController = PageController();
-    // Update reading progress in library
+    // Load unlocked chapters and update reading progress
+    _loadUnlockedChapters();
     _updateReadingProgress();
   }
 
+  /// Load unlocked chapter IDs for this comic
+  Future<void> _loadUnlockedChapters() async {
+    try {
+      final unlockedIds = await _unlockService.getUnlockedChapterIds(widget.comic.id);
+      if (mounted) {
+        setState(() {
+          _unlockedChapterIds = unlockedIds;
+        });
+      }
+    } catch (e) {
+      // Silently fail - unlocked list will be empty
+    }
+  }
+
   /// Update reading progress when user opens a chapter
+  /// Also updates progress when page changes
   Future<void> _updateReadingProgress() async {
+    await _saveCurrentProgress();
+  }
+
+  /// Save current reading progress to Firestore
+  Future<void> _saveCurrentProgress() async {
     try {
       final authController = context.read<AuthController>();
       final userId = authController.user?.uid;
       
       if (userId == null) return;
+
+      final currentPage = _currentPage;
+      final totalPages = widget.chapter.imageUrls.length;
 
       await _libraryService.updateReadingProgress(
         userId: userId,
@@ -55,9 +84,11 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
         chapterId: widget.chapter.id,
         chapterNumber: widget.chapter.number,
         totalChapters: widget.comic.totalChapters,
+        currentPage: currentPage,
+        chapterTotalPages: totalPages,
       );
       
-      print('Reading progress updated: Chapter ${widget.chapter.number} of ${widget.comic.totalChapters}');
+      print('Reading progress updated: Chapter ${widget.chapter.number}, page ${currentPage + 1}/$totalPages');
     } catch (e) {
       print('Error updating reading progress: $e');
     }
@@ -65,6 +96,8 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
 
   @override
   void dispose() {
+    // Save final reading progress before leaving
+    _saveCurrentProgress();
     // Restore system UI
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _pageController.dispose();
@@ -289,32 +322,65 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                             ],
                           ),
                           const SizedBox(height: 12),
-                          // Next Chapter Button
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              onPressed: _isLoadingNextChapter ? null : _goToNextChapter,
-                              icon: _isLoadingNextChapter
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                                      ),
-                                    )
-                                  : const Icon(Icons.arrow_forward),
-                              label: Text(
-                                _isLoadingNextChapter
-                                    ? 'Đang tải...'
-                                    : 'Chương tiếp theo',
+                          // Chapter navigation buttons
+                          Row(
+                            children: [
+                              // Previous Chapter Button
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  onPressed: widget.chapter.number > 1 && !_isLoadingPreviousChapter
+                                      ? _goToPreviousChapter
+                                      : null,
+                                  icon: _isLoadingPreviousChapter
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                          ),
+                                        )
+                                      : const Icon(Icons.arrow_back),
+                                  label: Text(
+                                    _isLoadingPreviousChapter
+                                        ? 'Đang tải...'
+                                        : 'Chương trước',
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.blueGrey,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                  ),
+                                ),
                               ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.orange,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              const SizedBox(width: 12),
+                              // Next Chapter Button
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  onPressed: _isLoadingNextChapter ? null : _goToNextChapter,
+                                  icon: _isLoadingNextChapter
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                          ),
+                                        )
+                                      : const Icon(Icons.arrow_forward),
+                                  label: Text(
+                                    _isLoadingNextChapter
+                                        ? 'Đang tải...'
+                                        : 'Chương tiếp theo',
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.orange,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ],
                       ),
@@ -334,6 +400,8 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
+      // Save progress when page changes
+      _saveCurrentProgress();
     }
   }
 
@@ -344,6 +412,8 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
+      // Save progress when page changes
+      _saveCurrentProgress();
     } else {
       _showNextChapterDialog();
     }
@@ -429,10 +499,13 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     );
   }
 
-  /// Navigate to next chapter
+  /// Navigate to next chapter with access control
   /// Query Firestore: comics/{comicId}/chapters where number > currentNumber orderBy asc limit 1
   Future<void> _goToNextChapter() async {
     if (_isLoadingNextChapter) return;
+
+    // Save progress before leaving
+    await _saveCurrentProgress();
 
     setState(() {
       _isLoadingNextChapter = true;
@@ -467,6 +540,20 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
       final nextChapterDoc = querySnapshot.docs.first;
       final nextChapter = Chapter.fromFirestore(nextChapterDoc);
 
+      // Check if chapter is locked
+      final isUnlocked = _unlockedChapterIds.contains(nextChapter.id);
+      final isLocked = !nextChapter.isFree && !isUnlocked;
+
+      if (isLocked) {
+        // Show unlock dialog instead of navigating
+        setState(() => _isLoadingNextChapter = false);
+        _showUnlockDialog(nextChapter);
+        return;
+      }
+
+      // Reset page controller before navigating
+      _pageController.jumpToPage(0);
+
       // Navigate to next chapter using pushReplacement
       Navigator.pushReplacement(
         context,
@@ -490,6 +577,207 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
       if (mounted) {
         setState(() {
           _isLoadingNextChapter = false;
+        });
+      }
+    }
+  }
+
+  /// Show dialog to unlock chapter
+  void _showUnlockDialog(Chapter chapter) {
+    final rechargeController = context.read<RechargeController>();
+    final userCoins = rechargeController.currentCoins;
+    final canAfford = userCoins >= chapter.coin;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Mở khóa chương'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Chương ${chapter.number}: ${chapter.title}'),
+            const SizedBox(height: 8),
+            Text('Giá: ${chapter.coin} xu'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Text('Số dư: '),
+                Text(
+                  '$userCoins xu',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: canAfford ? Colors.green : Colors.red,
+                  ),
+                ),
+              ],
+            ),
+            if (!canAfford) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Bạn không đủ xu',
+                style: TextStyle(
+                  color: Colors.red[700],
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Hủy'),
+          ),
+          if (canAfford)
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                await _unlockChapter(chapter);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Mua ngay'),
+            )
+          else
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                // Navigate to recharge screen
+                // TODO: Navigate to recharge
+              },
+              child: const Text('Nạp xu'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Unlock chapter using coins
+  Future<void> _unlockChapter(Chapter chapter) async {
+    try {
+      final success = await _unlockService.unlockChapter(
+        chapterId: chapter.id,
+        coinCost: chapter.coin,
+        comicId: widget.comic.id,
+        comicTitle: widget.comic.title,
+        chapterNumber: chapter.number,
+      );
+
+      if (success && mounted) {
+        // Update local state
+        setState(() {
+          _unlockedChapterIds.add(chapter.id);
+        });
+
+        // Update recharge controller
+        final rechargeController = context.read<RechargeController>();
+        rechargeController.updateCoins(
+          rechargeController.currentCoins - chapter.coin,
+        );
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Mở khóa thành công!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+
+        // Navigate to chapter
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ChapterReaderScreen(
+              comic: widget.comic,
+              chapter: chapter,
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Navigate to previous chapter
+  /// Query Firestore: comics/{comicId}/chapters where number < currentNumber orderBy number descending limit 1
+  Future<void> _goToPreviousChapter() async {
+    if (_isLoadingPreviousChapter) return;
+
+    // Save progress before leaving
+    await _saveCurrentProgress();
+
+    setState(() {
+      _isLoadingPreviousChapter = true;
+    });
+
+    try {
+      // Query Firestore for previous chapter
+      final querySnapshot = await _firestore
+          .collection('comics')
+          .doc(widget.comic.id)
+          .collection('chapters')
+          .where('number', isLessThan: widget.chapter.number)
+          .orderBy('number', descending: true)
+          .limit(1)
+          .get();
+
+      if (!mounted) return;
+
+      // Check if previous chapter exists
+      if (querySnapshot.docs.isEmpty) {
+        // No previous chapter found
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Đây là chương đầu tiên'),
+            backgroundColor: Colors.blueGrey,
+          ),
+        );
+        return;
+      }
+
+      // Get previous chapter data
+      final prevChapterDoc = querySnapshot.docs.first;
+      final prevChapter = Chapter.fromFirestore(prevChapterDoc);
+
+      // Reset page controller before navigating
+      _pageController.jumpToPage(0);
+
+      // Navigate to previous chapter using pushReplacement
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ChapterReaderScreen(
+            comic: widget.comic,
+            chapter: prevChapter,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lỗi: ${e.toString()}'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingPreviousChapter = false;
         });
       }
     }

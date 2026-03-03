@@ -28,6 +28,7 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
 
   late TextEditingController _numberController;
   late TextEditingController _titleController;
+  late TextEditingController _coinController;
 
   bool _isFree = false;
   List<File> _selectedImages = [];
@@ -46,6 +47,9 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
     _titleController = TextEditingController(
       text: widget.chapter?.title ?? '',
     );
+    _coinController = TextEditingController(
+      text: widget.chapter?.coin.toString() ?? '0',
+    );
 
     if (widget.chapter != null) {
       _isFree = widget.chapter!.isFree;
@@ -57,6 +61,7 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
   void dispose() {
     _numberController.dispose();
     _titleController.dispose();
+    _coinController.dispose();
     super.dispose();
   }
 
@@ -119,10 +124,39 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
               onChanged: (value) {
                 setState(() {
                   _isFree = value;
+                  if (value) {
+                    _coinController.text = '0';
+                  }
                 });
               },
             ),
             const SizedBox(height: 16),
+
+            // Coin Input (only if not free)
+            if (!_isFree)
+              TextFormField(
+                controller: _coinController,
+                decoration: const InputDecoration(
+                  labelText: 'Giá (xu) *',
+                  border: OutlineInputBorder(),
+                  helperText: 'Số xu cần để mở chương này',
+                ),
+                keyboardType: TextInputType.number,
+                validator: (value) {
+                  if (!_isFree) {
+                    if (value == null || value.isEmpty) {
+                      return 'Vui lòng nhập giá xu';
+                    }
+                    final coin = int.tryParse(value);
+                    if (coin == null || coin <= 0) {
+                      return 'Giá phải lớn hơn 0';
+                    }
+                  }
+                  return null;
+                },
+              ),
+
+            if (!_isFree) const SizedBox(height: 16),
 
             // Image Upload Section
             Card(
@@ -468,12 +502,15 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
 
       // Create chapter object
       final now = DateTime.now();
+      final coin = _isFree ? 0 : (int.tryParse(_coinController.text) ?? 0);
+      
       final chapter = Chapter(
         id: docRef.id,
         number: chapterNumber,
         title: _titleController.text.trim(),
         imageUrls: imageUrls,
         imageCount: imageUrls.length,
+        coin: coin,
         isFree: _isFree,
         createdAt: widget.chapter?.createdAt ?? now,
         updatedAt: now,

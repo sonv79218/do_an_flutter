@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
 import '../../firebase_options.dart';
 import '../../core/controllers/auth_controller.dart';
+import '../../core/controllers/recharge_controller.dart';
 import 'widgets/user_auth_wrapper.dart';
 
 /// Main entry point for USER APP
@@ -23,10 +24,28 @@ class UserApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      //state
-      create: (_) => AuthController(),
-      // cây widget đc phát state auth
+    return MultiProvider(
+      providers: [
+        // Auth
+        ChangeNotifierProvider(
+          create: (_) => AuthController(),
+        ),
+
+        // Recharge - phụ thuộc Auth
+        ChangeNotifierProxyProvider<AuthController, RechargeController>(
+          create: (_) => RechargeController(initialCoins: 0),
+          update: (context, authController, previous) {
+            final coins = authController.user?.coins ?? 0;
+
+            if (previous == null) {
+              return RechargeController(initialCoins: coins);
+            }
+
+            previous.updateCoins(coins);
+            return previous;
+          },
+        ),
+      ],
       child: MaterialApp(
         title: 'Comic Reader',
         debugShowCheckedModeBanner: false,
@@ -45,7 +64,6 @@ class UserApp extends StatelessWidget {
           ),
         ),
         themeMode: ThemeMode.system,
-        // màn hình đầu tiên
         home: const UserAuthWrapper(),
       ),
     );

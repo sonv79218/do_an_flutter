@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/controllers/auth_controller.dart';
 import '../../../data/models/comic.dart';
 import 'comic_detail_screen.dart';
+import 'recharge_screen.dart';
 
 /// Comic List Screen for User App (Read-only)
 /// Shows all available comics
@@ -18,6 +19,20 @@ class _ComicListScreenState extends State<ComicListScreen> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   String _searchQuery = '';
   String? _selectedGenre;
+  Set<String> _availableGenres = {};
+  
+  // Stable stream - created once in initState
+  late final Stream<QuerySnapshot> _comicStream;
+
+  @override
+  void initState() {
+    super.initState();
+    // Create stream once, never recreate
+    _comicStream = _firestore
+        .collection('comics')
+        .orderBy('createdAt', descending: true)
+        .snapshots();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,6 +81,10 @@ class _ComicListScreenState extends State<ComicListScreen> {
             ElevatedButton(
               onPressed: () {
                 // TODO: gọi hàm tạo đơn ZaloPay sandbox
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const RechargeScreen()),
+                );
               },
               child: const Text('Nạp coin'),
             ),
@@ -82,23 +101,38 @@ class _ComicListScreenState extends State<ComicListScreen> {
           ),
 
           // Filter Chips
-          if (_selectedGenre != null)
+          if (_selectedGenre != null || _searchQuery.isNotEmpty)
             Padding(
               padding: const EdgeInsets.all(8),
-              child: Chip(
-                label: Text('Thể loại: $_selectedGenre'),
-                onDeleted: () {
-                  setState(() {
-                    _selectedGenre = null;
-                  });
-                },
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  if (_selectedGenre != null)
+                    Chip(
+                      label: Text('Thể loại: $_selectedGenre'),
+                      onDeleted: () {
+                        setState(() {
+                          _selectedGenre = null;
+                        });
+                      },
+                    ),
+                  if (_searchQuery.isNotEmpty)
+                    Chip(
+                      label: Text('Tìm: "$_searchQuery"'),
+                      onDeleted: () {
+                        setState(() {
+                          _searchQuery = '';
+                        });
+                      },
+                    ),
+                ],
               ),
             ),
 
           // Comic Grid
           Expanded(
             child: StreamBuilder<QuerySnapshot>(
-              stream: _getComicsStream(),
+              stream: _comicStream,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return Center(
@@ -114,17 +148,76 @@ class _ComicListScreenState extends State<ComicListScreen> {
 
                 final docs = snapshot.data?.docs ?? [];
 
-                if (docs.isEmpty) {
-                  return const Center(
+                // Extract unique genres (only update if not already populated)
+                // This runs once when data first arrives
+                if (_availableGenres.isEmpty && docs.isNotEmpty) {
+                  final genres = <String>{};
+                  for (final doc in docs) {
+                    final data = doc.data() as Map<String, dynamic>;
+                    final comicGenres = (data['genres'] as List<dynamic>?) ?? [];
+                    for (final genre in comicGenres) {
+                      if (genre is String && genre.isNotEmpty) {
+                        genres.add(genre);
+                      }
+                    }
+                  }
+                  if (genres.isNotEmpty) {
+                    _availableGenres = genres;
+                  }
+                }
+
+                // Client-side filtering: genre
+                List<QueryDocumentSnapshot> filteredDocs = docs;
+                if (_selectedGenre != null) {
+                  filteredDocs = filteredDocs.where((doc) {
+                    final data = doc.data() as Map<String, dynamic>;
+                    final comicGenres = (data['genres'] as List<dynamic>?) ?? [];
+                    return comicGenres.contains(_selectedGenre);
+                  }).toList();
+                }
+
+                // Client-side filtering: search query
+                if (_searchQuery.isNotEmpty) {
+                  final searchLower = _searchQuery.toLowerCase();
+                  filteredDocs = filteredDocs.where((doc) {
+                    final data = doc.data() as Map<String, dynamic>;
+                    final title = (data['title'] as String?)?.toLowerCase() ?? '';
+                    final author = (data['author'] as String?)?.toLowerCase() ?? '';
+                    return title.contains(searchLower) || author.contains(searchLower);
+                  }).toList();
+                }
+
+                if (filteredDocs.isEmpty) {
+                  return Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.book_outlined, size: 64, color: Colors.grey),
-                        SizedBox(height: 16),
-                        Text(
-                          'Chưa có truyện nào',
-                          style: TextStyle(color: Colors.grey, fontSize: 16),
+                        Icon(
+                          _searchQuery.isNotEmpty || _selectedGenre != null 
+                              ? Icons.search_off 
+                              : Icons.book_outlined,
+                          size: 64,
+                          color: Colors.grey,
                         ),
+                        const SizedBox(height: 16),
+                        Text(
+                          _searchQuery.isNotEmpty || _selectedGenre != null
+                              ? 'Không tìm thấy truyện nào'
+                              : 'Chưa có truyện nào',
+                          style: const TextStyle(color: Colors.grey, fontSize: 16),
+                        ),
+                        if (_searchQuery.isNotEmpty || _selectedGenre != null) ...[
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: () {
+                              setState(() {
+                                _searchQuery = '';
+                                _selectedGenre = null;
+                              });
+                            },
+                            child: const Text('Xóa bộ lọc'),
+                          ),
+                        ],
                       ],
                     ),
                   );
@@ -138,11 +231,11 @@ class _ComicListScreenState extends State<ComicListScreen> {
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
                   ),
-                  itemCount: docs.length,
+                  itemCount: filteredDocs.length,
                   itemBuilder: (context, index) {
-                    final doc = docs[index];
+                    final doc = filteredDocs[index];
                     final comic = Comic.fromMap(
-                      docs[index].data() as Map<String, dynamic>,
+                      doc.data() as Map<String, dynamic>,
                       doc.id,
                     );
                     return _buildComicCard(comic);
@@ -293,38 +386,28 @@ class _ComicListScreenState extends State<ComicListScreen> {
     );
   }
 
-  Stream<QuerySnapshot> _getComicsStream() {
-    Query query = _firestore.collection('comics');
-
-    // Filter by genre
-    if (_selectedGenre != null) {
-      query = query.where('genres', arrayContains: _selectedGenre);
-    }
-
-    // Search by title
-    if (_searchQuery.isNotEmpty) {
-      // Note: Firestore doesn't support full-text search
-      // This is a simple contains search (case-sensitive)
-      // For production, use Algolia or similar
-    }
-
-    return query.orderBy('createdAt', descending: true).snapshots();
-  }
-
   void _showSearchDialog() {
+    final TextEditingController controller = TextEditingController(text: _searchQuery);
+    
     showDialog(
       context: context,
       builder: (context) {
-        String query = _searchQuery;
         return AlertDialog(
           title: const Text('Tìm kiếm truyện'),
           content: TextField(
+            controller: controller,
             decoration: const InputDecoration(
               labelText: 'Tên truyện',
               prefixIcon: Icon(Icons.search),
+              hintText: 'Nhập tên truyện...',
             ),
-            onChanged: (value) {
-              query = value;
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (value) {
+              setState(() {
+                _searchQuery = value.trim();
+              });
+              Navigator.pop(context);
             },
           ),
           actions: [
@@ -335,7 +418,7 @@ class _ComicListScreenState extends State<ComicListScreen> {
             ElevatedButton(
               onPressed: () {
                 setState(() {
-                  _searchQuery = query;
+                  _searchQuery = controller.text.trim();
                 });
                 Navigator.pop(context);
               },
@@ -348,52 +431,80 @@ class _ComicListScreenState extends State<ComicListScreen> {
   }
 
   void _showFilterDialog() {
+    // Build genre list from available genres
+    final sortedGenres = _availableGenres.toList()..sort();
+    
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Lọc theo thể loại'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: const Text('Tất cả'),
-                onTap: () {
-                  setState(() {
-                    _selectedGenre = null;
-                  });
-                  Navigator.pop(context);
-                },
-              ),
-              ListTile(
-                title: const Text('Hành động'),
-                onTap: () {
-                  setState(() {
-                    _selectedGenre = 'Hành động';
-                  });
-                  Navigator.pop(context);
-                },
-              ),
-              ListTile(
-                title: const Text('Phiêu lưu'),
-                onTap: () {
-                  setState(() {
-                    _selectedGenre = 'Phiêu lưu';
-                  });
-                  Navigator.pop(context);
-                },
-              ),
-              ListTile(
-                title: const Text('Lãng mạn'),
-                onTap: () {
-                  setState(() {
-                    _selectedGenre = 'Lãng mạn';
-                  });
-                  Navigator.pop(context);
-                },
-              ),
-            ],
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                // "Tất cả" option
+                ListTile(
+                  leading: Icon(
+                    Icons.all_inclusive,
+                    color: _selectedGenre == null ? Theme.of(context).primaryColor : null,
+                  ),
+                  title: Text(
+                    'Tất cả',
+                    style: TextStyle(
+                      fontWeight: _selectedGenre == null ? FontWeight.bold : FontWeight.normal,
+                      color: _selectedGenre == null ? Theme.of(context).primaryColor : null,
+                    ),
+                  ),
+                  selected: _selectedGenre == null,
+                  onTap: () {
+                    setState(() {
+                      _selectedGenre = null;
+                    });
+                    Navigator.pop(dialogContext);
+                  },
+                ),
+                const Divider(),
+                // Dynamic genre options
+                if (sortedGenres.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Chưa có thể loại nào',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  )
+                else
+                  ...sortedGenres.map((genre) => ListTile(
+                    leading: Icon(
+                      Icons.category,
+                      color: _selectedGenre == genre ? Theme.of(context).primaryColor : null,
+                    ),
+                    title: Text(
+                      genre,
+                      style: TextStyle(
+                        fontWeight: _selectedGenre == genre ? FontWeight.bold : FontWeight.normal,
+                        color: _selectedGenre == genre ? Theme.of(context).primaryColor : null,
+                      ),
+                    ),
+                    selected: _selectedGenre == genre,
+                    onTap: () {
+                      setState(() {
+                        _selectedGenre = genre;
+                      });
+                      Navigator.pop(dialogContext);
+                    },
+                  )),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Đóng'),
+            ),
+          ],
         );
       },
     );

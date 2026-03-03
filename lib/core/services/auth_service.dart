@@ -218,30 +218,43 @@ class AuthService {
 
   // ==================== ERROR HANDLING ====================
 
-  /// Handle Firebase Auth exceptions
-  String _handleAuthException(firebase_auth.FirebaseAuthException e) {
-    switch (e.code) {
-      case 'weak-password':
-        return 'Mật khẩu quá yếu. Vui lòng chọn mật khẩu mạnh hơn.';
-      case 'email-already-in-use':
-        return 'Email này đã được đăng ký.';
-      case 'invalid-email':
-        return 'Email không hợp lệ.';
+  /// Map Firebase Auth error codes to user-friendly Vietnamese messages
+  /// Returns clean error message without "Exception:" prefix
+  static String mapAuthErrorCode(String errorCode) {
+    switch (errorCode) {
       case 'user-not-found':
-        return 'Không tìm thấy tài khoản với email này.';
+        return 'Email không tồn tại';
       case 'wrong-password':
-        return 'Mật khẩu không đúng.';
+        return 'Mật khẩu không đúng';
+      case 'invalid-email':
+        return 'Email không hợp lệ';
+      case 'invalid-credential':
+        return 'Email hoặc mật khẩu không đúng';
       case 'user-disabled':
-        return 'Tài khoản này đã bị vô hiệu hóa.';
+        return 'Tài khoản đã bị vô hiệu hóa';
       case 'too-many-requests':
-        return 'Quá nhiều yêu cầu. Vui lòng thử lại sau.';
+        return 'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau';
+      case 'email-already-in-use':
+        return 'Email này đã được đăng ký';
+      case 'weak-password':
+        return 'Mật khẩu quá yếu';
       case 'operation-not-allowed':
-        return 'Thao tác này không được phép.';
+        return 'Thao tác này không được phép';
       case 'requires-recent-login':
-        return 'Vui lòng đăng nhập lại để tiếp tục.';
+        return 'Vui lòng đăng nhập lại để tiếp tục';
+      case 'network-request-failed':
+        return 'Lỗi kết nối mạng. Vui lòng kiểm tra internet';
+      case 'popup-closed-by-user':
+        return 'Cửa sổ đăng nhập đã bị đóng';
       default:
-        return 'Lỗi xác thực: ${e.message ?? 'Unknown error'}';
+        return 'Đăng nhập thất bại. Vui lòng thử lại';
     }
+  }
+
+  /// Handle Firebase Auth exceptions - throws clean Vietnamese message
+  Exception _handleAuthException(firebase_auth.FirebaseAuthException e) {
+    final message = mapAuthErrorCode(e.code);
+    return Exception(message);
   }
 
   // ==================== VALIDATION ====================

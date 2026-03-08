@@ -5,6 +5,7 @@ import '../../../core/controllers/auth_controller.dart';
 import '../../../data/models/comic.dart';
 import 'comic_detail_screen.dart';
 import 'recharge_screen.dart';
+import 'package:my_app/features/user_app/screens/topup_history_screen.dart';
 
 /// Comic List Screen for User App (Read-only)
 /// Shows all available comics
@@ -128,6 +129,17 @@ class _ComicListScreenState extends State<ComicListScreen> {
                 ],
               ),
             ),
+
+          ListTile(
+            leading: Icon(Icons.history),
+            title: Text('Lịch sử nạp xu'),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => TopUpHistoryScreen()),
+              );
+            },
+          ),
 
           // Comic Grid
           Expanded(

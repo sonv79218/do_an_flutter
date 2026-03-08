@@ -37,7 +37,7 @@ class RechargeController extends ChangeNotifier {
     List<CoinPackage>? packages,
     FirebaseFirestore? firestore,
   })  : _currentCoins = initialCoins,
-        _packages = packages ?? CoinPackage.defaultPackages,
+        _packages = packages ?? [],
         _firestore = firestore ?? FirebaseFirestore.instance,
         _isLoading = false;
 

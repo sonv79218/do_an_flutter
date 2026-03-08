@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/controllers/auth_controller.dart';
-
+import 'package:my_app/features/user_app/screens/topup_history_screen.dart';
 /// User Profile Screen
 /// Shows user information and settings
 class UserProfileScreen extends StatelessWidget {
@@ -77,6 +77,16 @@ class UserProfileScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               _showChangePasswordDialog(context, authController);
+            },
+          ),
+          ListTile(
+            leading: Icon(Icons.history),
+            title: Text('Lịch sử nạp xu'),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => TopUpHistoryScreen()),
+              );
             },
           ),
 

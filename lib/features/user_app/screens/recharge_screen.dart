@@ -2,6 +2,51 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:my_app/core/controllers/recharge_controller.dart';
 import 'package:my_app/core/models/coin_package.dart';
+import 'package:my_app/core/services/payment_service.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+/// Payment method enum
+enum PaymentMethod {
+  momo,
+  zalopay,
+  demo,
+}
+
+/// Extension for PaymentMethod display properties
+extension PaymentMethodExtension on PaymentMethod {
+  String get displayName {
+    switch (this) {
+      case PaymentMethod.momo:
+        return 'MoMo';
+      case PaymentMethod.zalopay:
+        return 'ZaloPay';
+      case PaymentMethod.demo:
+        return 'Thanh toán demo';
+    }
+  }
+
+  IconData get icon {
+    switch (this) {
+      case PaymentMethod.momo:
+        return Icons.qr_code;
+      case PaymentMethod.zalopay:
+        return Icons.smartphone;
+      case PaymentMethod.demo:
+        return Icons.payment;
+    }
+  }
+
+  Color get color {
+    switch (this) {
+      case PaymentMethod.momo:
+        return const Color(0xFFAD2477);
+      case PaymentMethod.zalopay:
+        return const Color(0xFF0064E0);
+      case PaymentMethod.demo:
+        return Colors.blueGrey;
+    }
+  }
+}
 
 /// Recharge Screen (Nạp xu)
 /// 
@@ -89,73 +134,100 @@ class RechargeScreen extends StatelessWidget {
 
   /// Build selectable package cards list
   Widget _buildPackageList(BuildContext context) {
-    return Consumer<RechargeController>(
-      builder: (context, controller, child) {
-        return ListView.separated(
-          itemCount: controller.packages.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            final package = controller.packages[index];
-            final isSelected = controller.selectedPackage == package;
-            
-            return _PackageCard(
-              package: package,
-              isSelected: isSelected,
-              onTap: () => _onPackageTapped(context, controller, package),
-            );
+    final paymentService = PaymentService();
+
+    return FutureBuilder<List<CoinPackage>>(
+      future: paymentService.getCoinPackages(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                const SizedBox(height: 16),
+                Text(
+                  'Lỗi tải gói xu: ${snapshot.error}',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () {
+                    // Trigger rebuild to retry
+                    (context as Element).markNeedsBuild();
+                  },
+                  child: const Text('Thử lại'),
+                ),
+              ],
+            ),
+          );
+        }
+
+        final packages = snapshot.data ?? [];
+
+        if (packages.isEmpty) {
+          return const Center(
+            child: Text('Không có gói xu nào khả dụng'),
+          );
+        }
+
+        return _PackageListView(packages: packages);
+      },
+    );
+  }
+}
+
+/// Package list view widget
+class _PackageListView extends StatefulWidget {
+  final List<CoinPackage> packages;
+
+  const _PackageListView({required this.packages});
+
+  @override
+  State<_PackageListView> createState() => _PackageListViewState();
+}
+
+class _PackageListViewState extends State<_PackageListView> {
+  CoinPackage? _selectedPackage;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      itemCount: widget.packages.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final package = widget.packages[index];
+        final isSelected = _selectedPackage == package;
+
+        return _PackageCard(
+          package: package,
+          isSelected: isSelected,
+          onTap: () {
+            setState(() {
+              _selectedPackage = package;
+            });
+            _showConfirmationDialog(context, package);
           },
         );
       },
     );
   }
 
-  /// Handle package selection
-  void _onPackageTapped(
-    BuildContext context,
-    RechargeController controller,
-    CoinPackage package,
-  ) {
-    controller.selectPackage(package);
-    _showConfirmationDialog(context, controller, package);
-  }
-
   /// Show confirmation dialog
-  void _showConfirmationDialog(
-    BuildContext context,
-    RechargeController controller,
-    CoinPackage package,
-  ) {
+  void _showConfirmationDialog(BuildContext context, CoinPackage package) {
     showDialog(
       context: context,
       builder: (context) => _ConfirmationDialog(
         package: package,
         onCancel: () {
           Navigator.of(context).pop();
-          controller.clearSelection();
-        },
-        onConfirm: () async {
-          final success = await controller.confirmRecharge();
-          
-          if (!context.mounted) return;
-          
-          Navigator.of(context).pop();
-          
-          if (success) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Nạp xu thành công'),
-                backgroundColor: Colors.green,
-                duration: Duration(seconds: 2),
-              ),
-            );
-          } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Nạp xu thất bại. Vui lòng thử lại'),
-                backgroundColor: Colors.red,
-              ),
-            );
-          }
+          setState(() {
+            _selectedPackage = null;
+          });
         },
       ),
     );
@@ -252,85 +324,203 @@ class _PackageCard extends StatelessWidget {
 }
 
 /// Confirmation dialog for payment
-class _ConfirmationDialog extends StatelessWidget {
+class _ConfirmationDialog extends StatefulWidget {
   final CoinPackage package;
   final VoidCallback onCancel;
-  final VoidCallback onConfirm;
 
   const _ConfirmationDialog({
     required this.package,
     required this.onCancel,
-    required this.onConfirm,
   });
 
   @override
+  State<_ConfirmationDialog> createState() => _ConfirmationDialogState();
+}
+
+class _ConfirmationDialogState extends State<_ConfirmationDialog> {
+  PaymentMethod _selectedMethod = PaymentMethod.momo;
+  final PaymentService _paymentService = PaymentService();
+  bool _isLoading = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Consumer<RechargeController>(
-      builder: (context, controller, child) {
-        final isLoading = controller.isLoading;
-        
-        return AlertDialog(
-          title: const Text('Xác nhận thanh toán'),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildInfoRow('Gói:', '${package.coins} xu'),
-              const SizedBox(height: 8),
-              _buildInfoRow('Số tiền:', package.formattedPrice),
-              const SizedBox(height: 8),
-              _buildInfoRow('Phương thức:', 'Thanh toán demo'),
-            ],
-          ),
-          actions: [
-            // Cancel button
-            TextButton(
-              onPressed: isLoading ? null : onCancel,
-              child: const Text('Hủy'),
+    return AlertDialog(
+      title: const Text('Xác nhận thanh toán'),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+
+          _buildInfoRow('Gói:', '${widget.package.coins} xu'),
+          const SizedBox(height: 8),
+
+          _buildInfoRow('Số tiền:', widget.package.formattedPrice),
+
+          const SizedBox(height: 16),
+
+          const Text(
+            "Chọn phương thức thanh toán",
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
             ),
-            
-            // Confirm button
-            ElevatedButton(
-              onPressed: isLoading ? null : onConfirm,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).primaryColor,
-                foregroundColor: Colors.white,
-              ),
-              child: isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
-                    )
-                  : const Text('Thanh toán'),
+          ),
+
+          const SizedBox(height: 8),
+
+          _buildPaymentMethods(),
+        ],
+      ),
+
+      actions: [
+
+        TextButton(
+          onPressed: _isLoading ? null : widget.onCancel,
+          child: const Text('Hủy'),
+        ),
+
+        ElevatedButton(
+          onPressed: _isLoading ? null : _handlePayment,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Theme.of(context).primaryColor,
+            foregroundColor: Colors.white,
+          ),
+          child: _isLoading
+              ? const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
             ),
-          ],
-        );
-      },
+          )
+              : const Text('Thanh toán'),
+        ),
+      ],
     );
   }
 
-  /// Build info row for dialog content
   Widget _buildInfoRow(String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
           label,
-          style: const TextStyle(
-            fontWeight: FontWeight.w500,
-          ),
+          style: const TextStyle(fontWeight: FontWeight.w500),
         ),
         Text(value),
       ],
     );
   }
+
+  Widget _buildPaymentMethods() {
+    return Column(
+      children: [
+        PaymentMethod.momo,
+        PaymentMethod.zalopay,
+        // Demo payment removed for production
+      ].map((method) {
+        return RadioListTile<PaymentMethod>(
+          value: method,
+          groupValue: _selectedMethod,
+          onChanged: (value) {
+            setState(() {
+              _selectedMethod = value!;
+            });
+          },
+          title: Row(
+            children: [
+              Icon(method.icon, color: method.color),
+              const SizedBox(width: 10),
+              Text(method.displayName),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Future<void> _openPaymentUrl(String url) async {
+    final uri = Uri.parse(url);
+
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+    }
+  }
+
+  Future<void> _handlePayment() async {
+    final package = widget.package;
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+
+      switch (_selectedMethod) {
+
+      /// DEMO
+        case PaymentMethod.demo:
+          await _paymentService.demoRecharge(
+            coins: package.coins,
+            amount: package.priceVnd,
+          );
+          break;
+
+      /// MOMO
+        case PaymentMethod.momo:
+
+          final payUrl = await _paymentService.createMoMoPayment(
+            package.id,
+          );
+
+          _openPaymentUrl(payUrl);
+          break;
+
+      /// ZALOPAY
+        case PaymentMethod.zalopay:
+
+          final payUrl = await _paymentService.createZaloPayPayment(
+            package.id,
+          );
+
+          _openPaymentUrl(payUrl);
+          break;
+      }
+
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Vui lòng hoàn tất thanh toán'),
+            backgroundColor: Colors.blue,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Payment error: $e")),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
 }
+
+
+
 
 

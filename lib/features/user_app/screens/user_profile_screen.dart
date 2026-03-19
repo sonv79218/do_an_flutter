@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/controllers/auth_controller.dart';
+import '../../../core/controllers/recharge_controller.dart';
 import 'package:my_app/features/user_app/screens/topup_history_screen.dart';
+import 'recharge_screen.dart';
+
 /// User Profile Screen
 /// Shows user information and settings
 class UserProfileScreen extends StatelessWidget {
@@ -63,6 +66,56 @@ class UserProfileScreen extends StatelessWidget {
           // Profile Options
           const SizedBox(height: 16),
           _buildSectionTitle(context, 'Tài khoản'),
+
+          // Coin Balance & Recharge
+          Consumer<RechargeController>(
+            builder: (context, rechargeController, child) {
+              return ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.monetization_on, color: Colors.amber),
+                ),
+                title: const Text('Số dư xu'),
+                subtitle: Text(
+                  '${rechargeController.currentCoins} xu',
+                  style: TextStyle(
+                    color: Theme.of(context).primaryColor,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                trailing: ElevatedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const RechargeScreen()),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.amber,
+                    foregroundColor: Colors.black87,
+                  ),
+                  child: const Text('Nạp xu'),
+                ),
+              );
+            },
+          ),
+
+          ListTile(
+            leading: const Icon(Icons.history),
+            title: const Text('Lịch sử nạp xu'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const TopUpHistoryScreen()),
+              );
+            },
+          ),
+
           ListTile(
             leading: const Icon(Icons.person_outline),
             title: const Text('Thông tin cá nhân'),

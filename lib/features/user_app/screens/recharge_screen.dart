@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:my_app/core/controllers/recharge_controller.dart';
 import 'package:my_app/core/models/coin_package.dart';
 import 'package:my_app/core/services/payment_service.dart';
@@ -9,7 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 enum PaymentMethod {
   momo,
   zalopay,
-  demo,
+  test,
 }
 
 /// Extension for PaymentMethod display properties
@@ -20,8 +22,8 @@ extension PaymentMethodExtension on PaymentMethod {
         return 'MoMo';
       case PaymentMethod.zalopay:
         return 'ZaloPay';
-      case PaymentMethod.demo:
-        return 'Thanh toán demo';
+      case PaymentMethod.test:
+        return 'Test Payment';
     }
   }
 
@@ -31,8 +33,8 @@ extension PaymentMethodExtension on PaymentMethod {
         return Icons.qr_code;
       case PaymentMethod.zalopay:
         return Icons.smartphone;
-      case PaymentMethod.demo:
-        return Icons.payment;
+      case PaymentMethod.test:
+        return Icons.bug_report;
     }
   }
 
@@ -42,9 +44,13 @@ extension PaymentMethodExtension on PaymentMethod {
         return const Color(0xFFAD2477);
       case PaymentMethod.zalopay:
         return const Color(0xFF0064E0);
-      case PaymentMethod.demo:
-        return Colors.blueGrey;
+      case PaymentMethod.test:
+        return Colors.orange;
     }
+  }
+
+  bool get isTestMethod {
+    return this == PaymentMethod.test;
   }
 }
 
@@ -384,7 +390,9 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
         ElevatedButton(
           onPressed: _isLoading ? null : _handlePayment,
           style: ElevatedButton.styleFrom(
-            backgroundColor: Theme.of(context).primaryColor,
+            backgroundColor: Theme
+                .of(context)
+                .primaryColor,
             foregroundColor: Colors.white,
           ),
           child: _isLoading
@@ -420,8 +428,9 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
       children: [
         PaymentMethod.momo,
         PaymentMethod.zalopay,
-        // Demo payment removed for production
+        PaymentMethod.test,
       ].map((method) {
+        final isTest = method.isTestMethod;
         return RadioListTile<PaymentMethod>(
           value: method,
           groupValue: _selectedMethod,
@@ -435,8 +444,36 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
               Icon(method.icon, color: method.color),
               const SizedBox(width: 10),
               Text(method.displayName),
+              if (isTest) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Text(
+                    'Test',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Colors.orange,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
+          subtitle: isTest
+              ? Text(
+            '(For testing only)',
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.grey[600],
+            ),
+          )
+              : null,
         );
       }).toList(),
     );
@@ -461,37 +498,33 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
     });
 
     try {
+      // Handle test payment directly (no external URL)
+      if (_selectedMethod == PaymentMethod.test) {
+        await _handleTestPayment(package);
+        return;
+      }
+
+      // Real payment methods - open external URL
+      String? payUrl;
 
       switch (_selectedMethod) {
-
-      /// DEMO
-        case PaymentMethod.demo:
-          await _paymentService.demoRecharge(
-            coins: package.coins,
-            amount: package.priceVnd,
-          );
-          break;
-
       /// MOMO
         case PaymentMethod.momo:
-
-          final payUrl = await _paymentService.createMoMoPayment(
-            package.id,
-          );
-
-          _openPaymentUrl(payUrl);
+          payUrl = await _paymentService.createMoMoPayment(package.id);
           break;
 
       /// ZALOPAY
         case PaymentMethod.zalopay:
-
-          final payUrl = await _paymentService.createZaloPayPayment(
-            package.id,
-          );
-
-          _openPaymentUrl(payUrl);
+          payUrl = await _paymentService.createZaloPayPayment(package.id);
           break;
+
+      /// TEST
+        case PaymentMethod.test:
+        // Handled above, should not reach here
+          return;
       }
+
+      _openPaymentUrl(payUrl);
 
       if (mounted) {
         Navigator.pop(context);
@@ -503,7 +536,6 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
           ),
         );
       }
-
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -515,6 +547,63 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
         setState(() {
           _isLoading = false;
         });
+      }
+    }
+  }
+
+  /// Handle test payment - simulates successful payment
+  /// Does NOT open external URL, directly processes transaction
+  Future<void> _handleTestPayment(CoinPackage package) async {
+    try {
+      // Step 1: Get current userId from FirebaseAuth
+      final currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser == null) {
+        throw Exception('Vui lòng đăng nhập lại');
+      }
+      final userId = currentUser.uid;
+
+      // Step 2: Add coins to user in Firestore
+      final userDocRef = FirebaseFirestore.instance.collection('users').doc(
+          userId);
+      await userDocRef.update({
+        'coins': FieldValue.increment(package.coins),
+      });
+
+      // Step 3: Create transaction record
+      await FirebaseFirestore.instance.collection('transactions').add({
+        'userId': userId,
+        'amount': package.coins,
+        'price': package.priceVnd,
+        'method': 'TEST',
+        'status': 'SUCCESS',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      // Step 4: Update local state via RechargeController
+      final rechargeController = context.read<RechargeController>();
+      rechargeController.syncCoinsFromFirestore();
+
+      // Close dialog and show success
+      if (mounted) {
+        Navigator.pop(context); // Close confirmation dialog
+        Navigator.pop(context); // Close recharge screen
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Thanh toán thành công (Test) +${package.coins} xu'),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
       }
     }
   }

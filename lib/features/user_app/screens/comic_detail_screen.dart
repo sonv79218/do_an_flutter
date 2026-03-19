@@ -5,6 +5,7 @@ import '../../../data/models/comic.dart';
 import '../../../data/models/chapter.dart';
 import '../../../core/controllers/auth_controller.dart';
 import '../../../core/controllers/recharge_controller.dart';
+import '../../../core/services/library_service.dart';
 import '../../../core/services/unlock_service.dart';
 import 'chapter_reader_screen.dart';
 
@@ -24,17 +25,20 @@ class ComicDetailScreen extends StatefulWidget {
 
 class _ComicDetailScreenState extends State<ComicDetailScreen> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final LibraryService _libraryService = LibraryService();
   final UnlockService _unlockService = UnlockService();
-  
+
   // Track unlocked chapter IDs
   Set<String> _unlockedChapterIds = {};
   bool _isLoadingUnlocks = true;
+  bool _isFavorite = false;
 
   @override
   void initState() {
     super.initState();
     _incrementViewCount();
     _loadUnlockedChapters();
+    _loadFavoriteStatus();
   }
 
   Future<void> _loadUnlockedChapters() async {
@@ -270,8 +274,11 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
                         ),
                       IconButton.filled(
                         onPressed: _toggleFavorite,
-                        icon: const Icon(Icons.favorite_border),
-                        tooltip: 'Thêm vào yêu thích',
+                        icon: Icon(
+                          _isFavorite ? Icons.favorite : Icons.favorite_border,
+                          color: _isFavorite ? Colors.red : null,
+                        ),
+                        tooltip: _isFavorite ? 'Xóa khỏi yêu thích' : 'Thêm vào yêu thích',
                       ),
                     ],
                   ),
@@ -660,10 +667,72 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
     }
   }
 
+  Future<void> _loadFavoriteStatus() async {
+    final userId = context.read<AuthController>().user?.uid;
+    if (userId == null) return;
+
+    try {
+      final libraryItem = await _libraryService.getLibraryItem(userId, widget.comic.id);
+      if (mounted) {
+        setState(() {
+          _isFavorite = libraryItem?.isFavorite ?? false;
+        });
+      }
+    } catch (e) {
+      // Silently fail - favorite status will default to false
+    }
+  }
+
   Future<void> _toggleFavorite() async {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Tính năng đang phát triển')),
-    );
+    final userId = context.read<AuthController>().user?.uid;
+    if (userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Vui lòng đăng nhập để sử dụng tính năng này'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    final newFavoriteStatus = !_isFavorite;
+
+    setState(() {
+      _isFavorite = newFavoriteStatus;
+    });
+
+    try {
+      await _libraryService.toggleFavorite(
+        userId: userId,
+        comicId: widget.comic.id,
+        isFavorite: newFavoriteStatus,
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            newFavoriteStatus
+                ? 'Đã thêm vào yêu thích'
+                : 'Đã xóa khỏi yêu thích',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isFavorite = !newFavoriteStatus;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lỗi: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   /// Show purchase dialog to buy comic with coins

@@ -8,6 +8,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// Payment Service for handling payment-related API calls
 class PaymentService {
   static const String _baseUrl = 'http://10.0.2.2:3000/api';
+  final FirebaseFirestore _firestore;
+
+  PaymentService({FirebaseFirestore? firestore})
+      : _firestore = firestore ?? FirebaseFirestore.instance;
 
   /// Get coin packages from backend API
   // Future<List<CoinPackage>> getCoinPackages() async {
@@ -167,33 +171,144 @@ class PaymentService {
   }
 
   /// Get top-up history from API
-  Future<List<TopUpHistoryModel>> getTopUpHistory() async {
+  // Future<List<TopUpHistoryModel>> getTopUpHistory() async {
+  //   try {
+  //     final token = await _getToken();
+  //     if (token == null) {
+  //       throw Exception('User not authenticated');
+  //     }
+  //
+  //     final response = await http.get(
+  //       Uri.parse('$_baseUrl/payment/history'),
+  //       headers: {
+  //         'Content-Type': 'application/json',
+  //         'Authorization': 'Bearer $token',
+  //       },
+  //     );
+  //
+  //     if (response.statusCode == 200) {
+  //       final List<dynamic> data = json.decode(response.body);
+  //       return data.map((json) => TopUpHistoryModel.fromJson(json)).toList();
+  //     } else if (response.statusCode == 401) {
+  //       throw Exception('Unauthorized. Please login again.');
+  //     } else {
+  //       throw Exception('Failed to load history: ${response.statusCode}');
+  //     }
+  //   } catch (e) {
+  //     print('Error fetching top-up history: $e');
+  //     rethrow;
+  //   }
+  // }
+  Future<List<TopUpHistoryModel>> getTopUpHistory(String uid) async {
     try {
-      final token = await _getToken();
-      if (token == null) {
-        throw Exception('User not authenticated');
-      }
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('transactions')
+          .orderBy('createdAt', descending: true)
+          .get();
 
-      final response = await http.get(
-        Uri.parse('$_baseUrl/payment/history'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final List<dynamic> data = json.decode(response.body);
-        return data.map((json) => TopUpHistoryModel.fromJson(json)).toList();
-      } else if (response.statusCode == 401) {
-        throw Exception('Unauthorized. Please login again.');
-      } else {
-        throw Exception('Failed to load history: ${response.statusCode}');
-      }
+      return snapshot.docs.map((doc) {
+        final data = doc.data();
+        return TopUpHistoryModel.fromMap(data, doc.id);
+      }).toList();
     } catch (e) {
       print('Error fetching top-up history: $e');
       rethrow;
     }
+  }
+  // ==================== FIRESTORE TRANSACTIONS ====================
+
+  /// Save a successful top-up transaction to Firestore.
+  ///
+  /// Writes to both the global `transactions/{txnId}` collection and the
+  /// user's subcollection `users/{uid}/transactions/{txnId}` atomically.
+  ///
+  /// Also increments the user's coin balance by [amount].
+  ///
+  /// Uses a Firestore [runTransaction] to ensure all writes succeed together
+  /// or all roll back on failure.
+  ///
+  /// Example data structure:
+  /// {
+  ///   "type": "TOPUP",
+  ///   "userId": "<uid>",
+  ///   "packageCode": "<package_id>",
+  ///   "amount": 100,
+  ///   "price": 10000,
+  ///   "currency": "VND",
+  ///   "method": "momo",
+  ///   "status": "SUCCESS",
+  ///   "createdAt": FieldValue.serverTimestamp()
+  /// }
+  ///
+  /// Throws if:
+  /// - [uid] or [txnId] is empty/null
+  /// - [data] is null
+  /// - Any Firestore write fails
+  Future<void> saveTransaction({
+    required String uid,
+    required String txnId,
+    required Map<String, dynamic> data,
+  }) async {
+    // --- Input validation ---
+    if (uid.isEmpty) {
+      throw ArgumentError.notNull('uid');
+    }
+    if (txnId.isEmpty) {
+      throw ArgumentError.notNull('txnId');
+    }
+    if (data == null) {
+      throw ArgumentError.notNull('data');
+    }
+
+    final amount = data['amount'] as int? ?? 0;
+
+    // --- References ---
+    final globalTxnRef = _firestore.collection('transactions').doc(txnId);
+    final userTxnRef  = _firestore.collection('users').doc(uid)
+                                   .collection('transactions').doc(txnId);
+    final userRef     = _firestore.collection('users').doc(uid);
+
+    // --- Atomic batch write ---
+    await _firestore.runTransaction((txn) async {
+      // 1) Write to global transactions collection
+      txn.set(globalTxnRef, {
+        ...data,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      // 2) Write to user's subcollection
+      txn.set(userTxnRef, {
+        ...data,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      // 3) Increment user's coin balance
+      //    Uses Firestore increment — safe under concurrent writes
+      txn.update(userRef, {
+        'coins': FieldValue.increment(amount),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  /// Get a single transaction by ID (from the global collection).
+  Future<Map<String, dynamic>?> getTransaction(String txnId) async {
+    final doc = await _firestore.collection('transactions').doc(txnId).get();
+    if (!doc.exists) return null;
+    return doc.data();
+  }
+
+  /// Stream of a user's top-up history (from their subcollection).
+  Stream<List<Map<String, dynamic>>> watchUserTransactions(String uid) {
+    return _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('transactions')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs.map((d) => d.data()).toList());
   }
 }
 

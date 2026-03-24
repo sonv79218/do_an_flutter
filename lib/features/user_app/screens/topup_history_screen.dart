@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:my_app/core/services/payment_service.dart';
 import 'package:my_app/data/models/topup_history_model.dart';
@@ -18,7 +19,12 @@ class _TopUpHistoryScreenState extends State<TopUpHistoryScreen> {
   @override
   void initState() {
     super.initState();
-    _historyFuture = _paymentService.getTopUpHistory();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) {
+      _historyFuture = _paymentService.getTopUpHistory(uid);
+    } else {
+      _historyFuture = Future.value([]);
+    }
   }
 
   @override

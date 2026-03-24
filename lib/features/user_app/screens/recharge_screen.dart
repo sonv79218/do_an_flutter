@@ -6,7 +6,7 @@ import 'package:my_app/core/controllers/recharge_controller.dart';
 import 'package:my_app/core/models/coin_package.dart';
 import 'package:my_app/core/services/payment_service.dart';
 import 'package:url_launcher/url_launcher.dart';
-
+import 'package:my_app/core/services/payment_service.dart';
 /// Payment method enum
 enum PaymentMethod {
   momo,
@@ -562,23 +562,39 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
       }
       final userId = currentUser.uid;
 
-      // Step 2: Add coins to user in Firestore
-      final userDocRef = FirebaseFirestore.instance.collection('users').doc(
-          userId);
-      await userDocRef.update({
-        'coins': FieldValue.increment(package.coins),
-      });
+      // // Step 2: Add coins to user in Firestore
+      // final userDocRef = FirebaseFirestore.instance.collection('users').doc(
+      //     userId);
+      // await userDocRef.update({
+      //   'coins': FieldValue.increment(package.coins),
+      // });
+      //
+      // // Step 3: Create transaction record
+      // await FirebaseFirestore.instance.collection('transactions').add({
+      //   'userId': userId,
+      //   'amount': package.coins,
+      //   'price': package.priceVnd,
+      //   'method': 'TEST',
+      //   'status': 'SUCCESS',
+      //   'createdAt': FieldValue.serverTimestamp(),
+      // });
+      final txnId = FirebaseFirestore.instance.collection('transactions').doc().id;
+      final paymentService = PaymentService();
 
-      // Step 3: Create transaction record
-      await FirebaseFirestore.instance.collection('transactions').add({
-        'userId': userId,
-        'amount': package.coins,
-        'price': package.priceVnd,
-        'method': 'TEST',
-        'status': 'SUCCESS',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
+      await paymentService.saveTransaction(
+        uid: userId,
+        txnId: txnId,
+        data: {
+          'type': 'TOPUP',
+          'userId': userId,
+          'packageCode': package.id,
+          'amount': package.coins,
+          'price': package.priceVnd,
+          'currency': 'VND',
+          'method': 'TEST',
+          'status': 'SUCCESS',
+        },
+      );
       // Step 4: Update local state via RechargeController
       final rechargeController = context.read<RechargeController>();
       rechargeController.syncCoinsFromFirestore();

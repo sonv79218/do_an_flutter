@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 
 /// Top-up History Model
@@ -18,13 +19,40 @@ class TopUpHistoryModel {
   });
 
   /// Create from JSON response
-  factory TopUpHistoryModel.fromJson(Map<String, dynamic> json) {
+  // factory TopUpHistoryModel.fromMap(Map<String, dynamic> json,String id,) {
+  //   return TopUpHistoryModel(
+  //     orderId: json['orderId'] as String? ?? '',
+  //     amount: json['amount'] as int? ?? 0,
+  //     coin: json['coin'] as int? ?? 0,
+  //     status: json['status'] as String? ?? 'pending',
+  //     createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+  //   );
+  // }
+  factory TopUpHistoryModel.fromMap(
+      Map<String, dynamic> map,
+      String id,
+      ) {
+    final rawStatus = (map['status'] ?? '').toString();
+
+    String normalizedStatus;
+    switch (rawStatus) {
+      case 'SUCCESS':
+        normalizedStatus = 'paid';
+        break;
+      case 'PENDING':
+        normalizedStatus = 'pending';
+        break;
+      default:
+        normalizedStatus = 'failed';
+    }
+
     return TopUpHistoryModel(
-      orderId: json['orderId'] as String? ?? '',
-      amount: json['amount'] as int? ?? 0,
-      coin: json['coin'] as int? ?? 0,
-      status: json['status'] as String? ?? 'pending',
-      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+      orderId: id,
+      amount: map['price'] ?? 0,
+      coin: map['amount'] ?? 0,
+      status: normalizedStatus,
+      createdAt:
+      (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
   }
 

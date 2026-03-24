@@ -132,16 +132,6 @@ class UserProfileScreen extends StatelessWidget {
               _showChangePasswordDialog(context, authController);
             },
           ),
-          ListTile(
-            leading: Icon(Icons.history),
-            title: Text('Lịch sử nạp xu'),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => TopUpHistoryScreen()),
-              );
-            },
-          ),
 
           const Divider(),
           _buildSectionTitle(context, 'Cài đặt'),

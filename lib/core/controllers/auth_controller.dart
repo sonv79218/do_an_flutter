@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 
@@ -53,6 +54,7 @@ class AuthController extends ChangeNotifier {
   String get username => _user?.username ?? '';
   String get email => _user?.email ?? '';
   String get userId => _user?.uid ?? '';
+  String? get avatarUrl => _user?.avatarUrl;
   UserRole get userRole => _user?.role ?? UserRole.user;
 
   // khi nào trạng thái auth thay đổi (đăng nhập, đăng xuất) thì sẽ gọi hàm _onAuthStateChanged để cập nhật thông tin user
@@ -323,6 +325,40 @@ class AuthController extends ChangeNotifier {
           ? errorMsg.substring(11)
           : 'Lỗi làm mới thông tin';
       _setError(cleanMessage);
+    }
+  }
+
+  // ==================== AVATAR ====================
+
+  /// Update user's avatar URL in Firestore and refresh local state.
+  Future<bool> updateAvatarUrl(String avatarUrl) async {
+    if (_user == null) return false;
+
+    try {
+      _setLoading(true);
+      _clearError();
+
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(_user!.uid)
+          .update({
+        'avatarUrl': avatarUrl,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      // Update local state
+      _user = _user!.copyWith(avatarUrl: avatarUrl);
+      _setLoading(false);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      final errorMsg = e.toString();
+      final cleanMessage = errorMsg.startsWith('Exception: ')
+          ? errorMsg.substring(11)
+          : 'Lỗi cập nhật ảnh đại diện';
+      _setError(cleanMessage);
+      _setLoading(false);
+      return false;
     }
   }
 }

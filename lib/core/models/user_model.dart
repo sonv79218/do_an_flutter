@@ -21,6 +21,7 @@ class UserModel {
   final String uid;
   final String email;
   final String username;
+  final String? avatarUrl;
   final UserRole role;
   final int coins ; // Default to 0 coins
   final DateTime createdAt;
@@ -30,6 +31,7 @@ class UserModel {
     required this.uid,
     required this.email,
     required this.username,
+    this.avatarUrl,
     required this.role,
     required this.coins,
     required this.createdAt,
@@ -44,6 +46,7 @@ class UserModel {
       uid: doc.id,
       email: data['email'] as String? ?? '',
       username: data['username'] as String? ?? '',
+      avatarUrl: data['avatarUrl'] as String?,
       role: UserRole.fromString(data['role'] as String? ?? 'user'),
       coins: data['coins'] as int? ?? 0,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
@@ -57,6 +60,7 @@ class UserModel {
       uid: uid,
       email: map['email'] as String? ?? '',
       username: map['username'] as String? ?? '',
+      avatarUrl: map['avatarUrl'] as String?,
       role: UserRole.fromString(map['role'] as String? ?? 'user'),
       coins: map['coins'] as int? ?? 0,
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
@@ -70,6 +74,7 @@ class UserModel {
       'uid': uid,
       'email': email,
       'username': username,
+      if (avatarUrl != null) 'avatarUrl': avatarUrl,
       'role': role.value, // Always stored as string
       'coins': coins,
       'createdAt': Timestamp.fromDate(createdAt),
@@ -88,6 +93,7 @@ class UserModel {
     String? uid,
     String? email,
     String? username,
+    String? avatarUrl,
     UserRole? role,
     int? coins,
     DateTime? createdAt,
@@ -97,6 +103,7 @@ class UserModel {
       uid: uid ?? this.uid,
       email: email ?? this.email,
       username: username ?? this.username,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       role: role ?? this.role,
       coins: coins ?? this.coins,
       createdAt: createdAt ?? this.createdAt,
@@ -110,6 +117,7 @@ class UserModel {
       uid: '',
       email: '',
       username: '',
+      avatarUrl: null,
       role: UserRole.user,
       coins: 0,
       createdAt: DateTime.now(),

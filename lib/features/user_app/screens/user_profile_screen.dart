@@ -1,7 +1,10 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/controllers/auth_controller.dart';
 import '../../../core/controllers/recharge_controller.dart';
+import '../../../services/cloudinary_service.dart';
 import 'package:my_app/features/user_app/screens/topup_history_screen.dart';
 import 'recharge_screen.dart';
 
@@ -33,9 +36,45 @@ class UserProfileScreen extends StatelessWidget {
             ),
             child: Column(
               children: [
-                const CircleAvatar(
-                  radius: 40,
-                  child: Icon(Icons.person, size: 40),
+                // Avatar with edit button
+                Stack(
+                  children: [
+                    CircleAvatar(
+                      radius: 40,
+                      backgroundColor: Colors.white24,
+                      backgroundImage: authController.avatarUrl != null
+                          ? NetworkImage(authController.avatarUrl!)
+                          : null,
+                      child: authController.avatarUrl == null
+                          ? const Icon(Icons.person, size: 40, color: Colors.white)
+                          : null,
+                    ),
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: GestureDetector(
+                        onTap: () => _pickAndUploadAvatar(context, authController),
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.2),
+                                blurRadius: 4,
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            Icons.camera_alt,
+                            size: 18,
+                            color: Theme.of(context).primaryColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -385,6 +424,88 @@ class UserProfileScreen extends StatelessWidget {
         Text('Email: support@example.com'),
       ],
     );
+  }
+
+  // ==================== AVATAR UPLOAD ====================
+
+  Future<void> _pickAndUploadAvatar(BuildContext context, AuthController authController) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Chọn từ thư viện'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: const Text('Chụp ảnh mới'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (source == null) return;
+
+    // Show loading indicator
+    if (context.mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    try {
+      // Pick image
+      final picker = ImagePicker();
+      final XFile? pickedFile = await picker.pickImage(
+        source: source,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 85,
+      );
+
+      if (pickedFile == null) {
+        if (context.mounted) Navigator.pop(context); // close loading
+        return;
+      }
+
+      // Upload to Cloudinary
+      final imageUrl = await CloudinaryService.uploadImage(File(pickedFile.path));
+
+      // Update Firestore
+      final success = await authController.updateAvatarUrl(imageUrl);
+
+      if (context.mounted) {
+        Navigator.pop(context); // close loading
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              success ? 'Cập nhật ảnh đại diện thành công' : 'Cập nhật ảnh đại diện thất bại',
+            ),
+            backgroundColor: success ? Colors.green : Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        Navigator.pop(context); // close loading
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 }
 

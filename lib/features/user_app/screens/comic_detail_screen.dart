@@ -30,34 +30,34 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
 
   // Track unlocked chapter IDs
   Set<String> _unlockedChapterIds = {};
-  bool _isLoadingUnlocks = true;
+  // bool _isLoadingUnlocks = true;
   bool _isFavorite = false;
 
   @override
   void initState() {
     super.initState();
     _incrementViewCount();
-    _loadUnlockedChapters();
+    // _loadUnlockedChapters();
     _loadFavoriteStatus();
   }
 
-  Future<void> _loadUnlockedChapters() async {
-    try {
-      final unlockedIds = await _unlockService.getUnlockedChapterIds(widget.comic.id);
-      if (mounted) {
-        setState(() {
-          _unlockedChapterIds = unlockedIds;
-          _isLoadingUnlocks = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoadingUnlocks = false;
-        });
-      }
-    }
-  }
+  // Future<void> _loadUnlockedChapters() async {
+  //   try {
+  //     final unlockedIds = await _unlockService.getUnlockedChapterIds(widget.comic.id);
+  //     if (mounted) {
+  //       setState(() {
+  //         _unlockedChapterIds = unlockedIds;
+  //         _isLoadingUnlocks = false;
+  //       });
+  //     }
+  //   } catch (e) {
+  //     if (mounted) {
+  //       setState(() {
+  //         _isLoadingUnlocks = false;
+  //       });
+  //     }
+  //   }
+  // }
 
   Future<void> _incrementViewCount() async {
     try {
@@ -192,20 +192,20 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
                           backgroundColor: Colors.green,
                           labelStyle: TextStyle(color: Colors.white),
                         )
-                      else
-                        Chip(
-                          label: Text('${widget.comic.coin} xu'),
-                          backgroundColor: Colors.amber,
-                          labelStyle: const TextStyle(
-                            color: Colors.black87,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          avatar: const Icon(
-                            Icons.monetization_on,
-                            size: 16,
-                            color: Colors.black87,
-                          ),
-                        ),
+                      // else
+                      //   Chip(
+                      //     label: Text('${widget.comic.coin} xu'),
+                      //     backgroundColor: Colors.amber,
+                      //     labelStyle: const TextStyle(
+                      //       color: Colors.black87,
+                      //       fontWeight: FontWeight.bold,
+                      //     ),
+                      //     avatar: const Icon(
+                      //       Icons.monetization_on,
+                      //       size: 16,
+                      //       color: Colors.black87,
+                      //     ),
+                      //   ),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -266,12 +266,12 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      if (!widget.comic.isFree)
-                        IconButton.filled(
-                          onPressed: _showPurchaseDialog,
-                          icon: const Icon(Icons.lock_open),
-                          tooltip: 'Mua truyện (${widget.comic.coin} xu)',
-                        ),
+                      // if (!widget.comic.isFree)
+                      //   IconButton.filled(
+                      //     onPressed: _showPurchaseDialog,
+                      //     icon: const Icon(Icons.lock_open),
+                      //     tooltip: 'Mua truyện (${widget.comic.coin} xu)',
+                      //   ),
                       IconButton.filled(
                         onPressed: _toggleFavorite,
                         icon: Icon(
@@ -399,7 +399,7 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
 
   /// Build badge showing chapter price/status
   Widget _buildChapterBadge(Chapter chapter, bool isUnlocked, bool isLocked) {
-    if (chapter.isFree || isUnlocked) {
+    if (chapter.isFree ) {
       // Free or unlocked - show green badge
       return const Chip(
         label: Text('Miễn phí', style: TextStyle(fontSize: 10)),
@@ -736,115 +736,115 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
   }
 
   /// Show purchase dialog to buy comic with coins
-  void _showPurchaseDialog() {
-    final authController = context.read<AuthController>();
-    final rechargeController = context.read<RechargeController>();
-    
-    final userCoins = rechargeController.currentCoins;
-    final comicPrice = widget.comic.coin;
-    final canAfford = userCoins >= comicPrice;
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Mua truyện'),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Truyện: ${widget.comic.title}'),
-            const SizedBox(height: 8),
-            Text('Giá: ${widget.comic.coin} xu'),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Text('Số dư: '),
-                Text(
-                  '$userCoins xu',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: canAfford ? Colors.green : Colors.red,
-                  ),
-                ),
-              ],
-            ),
-            if (!canAfford) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Bạn không đủ xu',
-                style: TextStyle(
-                  color: Colors.red[700],
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
-          ),
-          if (canAfford)
-            ElevatedButton(
-              onPressed: () async {
-                Navigator.pop(context);
-                await _purchaseComic();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Mua ngay'),
-            )
-          else
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _showInsufficientCoinsDialog();
-              },
-              child: const Text('Nạp xu'),
-            ),
-        ],
-      ),
-    );
-  }
+  // void _showPurchaseDialog() {
+  //   final authController = context.read<AuthController>();
+  //   final rechargeController = context.read<RechargeController>();
+  //
+  //   final userCoins = rechargeController.currentCoins;
+  //   final comicPrice = widget.comic.coin;
+  //   final canAfford = userCoins >= comicPrice;
+  //
+  //   showDialog(
+  //     context: context,
+  //     builder: (context) => AlertDialog(
+  //       title: const Text('Mua truyện'),
+  //       shape: RoundedRectangleBorder(
+  //         borderRadius: BorderRadius.circular(16),
+  //       ),
+  //       content: Column(
+  //         mainAxisSize: MainAxisSize.min,
+  //         crossAxisAlignment: CrossAxisAlignment.start,
+  //         children: [
+  //           Text('Truyện: ${widget.comic.title}'),
+  //           const SizedBox(height: 8),
+  //           Text('Giá: ${widget.comic.coin} xu'),
+  //           const SizedBox(height: 8),
+  //           Row(
+  //             children: [
+  //               const Text('Số dư: '),
+  //               Text(
+  //                 '$userCoins xu',
+  //                 style: TextStyle(
+  //                   fontWeight: FontWeight.bold,
+  //                   color: canAfford ? Colors.green : Colors.red,
+  //                 ),
+  //               ),
+  //             ],
+  //           ),
+  //           if (!canAfford) ...[
+  //             const SizedBox(height: 12),
+  //             Text(
+  //               'Bạn không đủ xu',
+  //               style: TextStyle(
+  //                 color: Colors.red[700],
+  //                 fontWeight: FontWeight.w500,
+  //               ),
+  //             ),
+  //           ],
+  //         ],
+  //       ),
+  //       actions: [
+  //         TextButton(
+  //           onPressed: () => Navigator.pop(context),
+  //           child: const Text('Hủy'),
+  //         ),
+  //         if (canAfford)
+  //           ElevatedButton(
+  //             onPressed: () async {
+  //               Navigator.pop(context);
+  //               await _purchaseComic();
+  //             },
+  //             style: ElevatedButton.styleFrom(
+  //               backgroundColor: Colors.green,
+  //               foregroundColor: Colors.white,
+  //             ),
+  //             child: const Text('Mua ngay'),
+  //           )
+  //         else
+  //           TextButton(
+  //             onPressed: () {
+  //               Navigator.pop(context);
+  //               _showInsufficientCoinsDialog();
+  //             },
+  //             child: const Text('Nạp xu'),
+  //           ),
+  //       ],
+  //     ),
+  //   );
+  // }
 
   /// Purchase comic - deduct coins from user
-  Future<void> _purchaseComic() async {
-    try {
-      final rechargeController = context.read<RechargeController>();
-      
-      // Show loading
-      if (!mounted) return;
-      
-      // TODO: Implement actual purchase logic
-      // For now, show success message
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Đã mua thành công! -${widget.comic.coin} xu'),
-          backgroundColor: Colors.green,
-        ),
-      );
-      
-      // Update local coins (in real app, this would be done via Firestore)
-      rechargeController.updateCoins(
-        rechargeController.currentCoins - widget.comic.coin,
-      );
-      
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Lỗi mua truyện: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
-  }
+  // Future<void> _purchaseComic() async {
+  //   try {
+  //     final rechargeController = context.read<RechargeController>();
+  //
+  //     // Show loading
+  //     if (!mounted) return;
+  //
+  //     // TODO: Implement actual purchase logic
+  //     // For now, show success message
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: Text('Đã mua thành công! -${widget.comic.coin} xu'),
+  //         backgroundColor: Colors.green,
+  //       ),
+  //     );
+  //
+  //     // Update local coins (in real app, this would be done via Firestore)
+  //     rechargeController.updateCoins(
+  //       rechargeController.currentCoins - widget.comic.coin,
+  //     );
+  //
+  //   } catch (e) {
+  //     if (!mounted) return;
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: Text('Lỗi mua truyện: $e'),
+  //         backgroundColor: Colors.red,
+  //       ),
+  //     );
+  //   }
+  // }
 }
 
 

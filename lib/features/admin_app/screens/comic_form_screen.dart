@@ -31,7 +31,7 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
   // Form state
   ComicStatus _selectedStatus = ComicStatus.ongoing;
   bool _isFree = true;
-  int _coin = 0; // Base coin price (for reference - chapters can override)
+  // int _coin = 0; // Base coin price (for reference - chapters can override)
   List<String> _genres = [];
   List<String> _tags = [];
   String? _coverUrl;
@@ -54,7 +54,7 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
     if (widget.comic != null) {
       _selectedStatus = widget.comic!.status;
       _isFree = widget.comic!.isFree;
-      _coin = widget.comic!.coin;
+      // _coin = widget.comic!.coin;
       _genres = List.from(widget.comic!.genres);
       _tags = List.from(widget.comic!.tags);
       _existingCoverUrl = widget.comic!.coverUrl;
@@ -426,7 +426,7 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
           status: _selectedStatus,
           genres: _genres,
           tags: _tags,
-          coin: _coin,
+          // coin: _coin,
           isFree: _isFree,
           coverUrl: _coverUrl,
         );
@@ -447,7 +447,7 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
           status: _selectedStatus,
           genres: _genres,
           tags: _tags,
-          coin: _coin,
+          // coin: _coin,
           isFree: _isFree,
           coverUrl: _coverUrl!,
         );

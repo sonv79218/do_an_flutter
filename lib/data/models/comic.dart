@@ -38,7 +38,7 @@ class Comic {
   final ComicStatus status;
   final List<String> genres;
   final List<String> tags;
-  final int coin; // Base coin price (for reference/future use)
+  // final int coin; // Base coin price (for reference/future use)
   final bool isFree; // Overall comic status (can be overridden by chapters)
   final String coverUrl; // Cloudinary URL
   final int totalChapters;
@@ -46,7 +46,7 @@ class Comic {
   final int likeCount;
   final DateTime createdAt;
   final DateTime updatedAt;
-
+// tạo object
   const Comic({
     required this.id,
     required this.title,
@@ -57,7 +57,7 @@ class Comic {
     required this.status,
     required this.genres,
     required this.tags,
-    required this.coin,
+    // required this.coin,
     required this.isFree,
     required this.coverUrl,
     required this.totalChapters,
@@ -68,11 +68,11 @@ class Comic {
   });
 
   /// Create Comic from Firestore document
+  /// adapter dịch data từ Firestore về model
   factory Comic.fromMap(Map<String, dynamic> map, String id) {
     // Handle coin field - Firestore may return int or double
-    final coinValue = map['coin'] ?? map['price'] ?? 0;
-    final coin = coinValue is int ? coinValue : (coinValue as double).toInt();
-    
+    // final coinValue = map['coin'] ?? map['price'] ?? 0;
+    // final coin = coinValue is int ? coinValue : (coinValue as double).toInt();
     return Comic(
       id: id,
       title: map['title'] as String? ?? '',
@@ -83,7 +83,7 @@ class Comic {
       status: ComicStatus.fromString(map['status'] as String? ?? 'ongoing'),
       genres: List<String>.from(map['genres'] as List? ?? []),
       tags: List<String>.from(map['tags'] as List? ?? []),
-      coin: coin,
+      // coin: coin,
       isFree: map['isFree'] as bool? ?? true,
       coverUrl: map['coverUrl'] as String? ?? '',
       totalChapters: map['totalChapters'] as int? ?? 0,
@@ -111,7 +111,7 @@ class Comic {
       'status': status.name,
       'genres': genres,
       'tags': tags,
-      'coin': coin,
+      // 'coin': coin,
       'isFree': isFree,
       'coverUrl': coverUrl,
       'totalChapters': totalChapters,
@@ -133,7 +133,7 @@ class Comic {
     ComicStatus? status,
     List<String>? genres,
     List<String>? tags,
-    int? coin,
+    // int? coin,
     bool? isFree,
     String? coverUrl,
     int? totalChapters,
@@ -152,7 +152,7 @@ class Comic {
       status: status ?? this.status,
       genres: genres ?? this.genres,
       tags: tags ?? this.tags,
-      coin: coin ?? this.coin,
+      // coin: coin ?? this.coin,
       isFree: isFree ?? this.isFree,
       coverUrl: coverUrl ?? this.coverUrl,
       totalChapters: totalChapters ?? this.totalChapters,
@@ -175,7 +175,7 @@ class Comic {
       status: ComicStatus.ongoing,
       genres: [],
       tags: [],
-      coin: 0,
+      // coin: 0,
       isFree: true,
       coverUrl: '',
       totalChapters: 0,

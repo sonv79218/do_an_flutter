@@ -26,7 +26,7 @@ class ComicService {
     required ComicStatus status,
     required List<String> genres,
     required List<String> tags,
-    required int coin,
+    // required int coin,
     required bool isFree,
     required String coverUrl,
   }) async {
@@ -56,7 +56,7 @@ class ComicService {
         status: status,
         genres: genres,
         tags: tags,
-        coin: coin,
+        // coin: coin,
         isFree: isFree,
         coverUrl: coverUrl,
         totalChapters: 0,

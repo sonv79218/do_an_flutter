@@ -101,6 +101,8 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     // Restore system UI
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _pageController.dispose();
+    // Return true to signal we returned from reader
+    Navigator.of(context).maybePop(true);
     super.dispose();
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:my_app/features/admin_app/screens/comic_form_screen.dart';
+import 'package:my_app/seed_data.dart';
 /// Admin Dashboard Screen
 /// Shows overview statistics and quick actions
 class AdminDashboardScreen extends StatelessWidget {
@@ -88,6 +89,22 @@ class AdminDashboardScreen extends StatelessWidget {
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
               ),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                try {
+                  await seedChapter();
+
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Seed data thành công ✅')),
+                  );
+                } catch (e) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Lỗi: $e')),
+                  );
+                }
+              },
+              child: const Text("Seed Chapter"),
             ),
             const SizedBox(height: 12),
 

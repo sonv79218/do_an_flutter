@@ -6,6 +6,7 @@ import 'admin_dashboard_screen.dart';
 import 'comic_management_screen.dart';
 import 'admin_statistics_screen.dart';
 import 'admin_profile_screen.dart';
+import 'user_management_screen.dart';
 //Lý do dùng StatefulWidget:
 //Vì có _currentIndex để đổi tab.
 class AdminHomeScreen extends StatefulWidget {
@@ -21,6 +22,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   final List<Widget> _screens = const [
     AdminDashboardScreen(),
     ComicManagementScreen(),
+    UserManagementScreen(),
     AdminStatisticsScreen(),
     AdminProfileScreen(),
   ];
@@ -83,14 +85,26 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 Navigator.pop(context);
               },
             ),
-            // thống kê
+            // quản lý người dùng
             ListTile(
-              leading: const Icon(Icons.bar_chart),
-              title: const Text('Thống kê'),
+              leading: const Icon(Icons.people),
+              title: const Text('Quản lý người dùng'),
               selected: _currentIndex == 2,
               onTap: () {
                 setState(() {
                   _currentIndex = 2;
+                });
+                Navigator.pop(context);
+              },
+            ),
+            // thống kê
+            ListTile(
+              leading: const Icon(Icons.bar_chart),
+              title: const Text('Thống kê'),
+              selected: _currentIndex == 3,
+              onTap: () {
+                setState(() {
+                  _currentIndex = 3;
                 });
                 Navigator.pop(context);
               },
@@ -100,10 +114,10 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             ListTile(
               leading: const Icon(Icons.person),
               title: const Text('Tài khoản'),
-              selected: _currentIndex == 3,
+              selected: _currentIndex == 4,
               onTap: () {
                 setState(() {
-                  _currentIndex = 3;
+                  _currentIndex = 4;
                 });
                 Navigator.pop(context);
               },
@@ -156,8 +170,10 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       case 1:
         return 'Quản lý truyện';
       case 2:
-        return 'Thống kê';
+        return 'Quản lý người dùng';
       case 3:
+        return 'Thống kê';
+      case 4:
         return 'Tài khoản';
       default:
         return 'Admin Panel';

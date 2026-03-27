@@ -3,9 +3,21 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// User roles enum - strictly enforced
 enum UserRole {
   user,
+  author,
   admin;
 
   String get value => name;
+
+  String get displayName {
+    switch (this) {
+      case UserRole.user:
+        return 'Người dùng';
+      case UserRole.author:
+        return 'Tác giả';
+      case UserRole.admin:
+        return 'Quản trị viên';
+    }
+  }
 
   static UserRole fromString(String value) {
     return UserRole.values.firstWhere(

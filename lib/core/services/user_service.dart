@@ -93,6 +93,54 @@ class UserService {
     }
   }
 
+  // ==================== ROLE MANAGEMENT ====================
+
+  /// Update user role (for admin use)
+  Future<void> updateUserRole(String uid, UserRole newRole) async {
+    try {
+      await _firestore.collection('users').doc(uid).update({
+        'role': newRole.value,
+        'updatedAt': Timestamp.now(),
+      });
+    } catch (e) {
+      throw Exception('Failed to update user role: ${e.toString()}');
+    }
+  }
+
+  /// Grant author role to a user
+  Future<void> grantAuthorRole(String uid) async {
+    await updateUserRole(uid, UserRole.author);
+  }
+
+  /// Remove author role from a user (revert to user)
+  Future<void> removeAuthorRole(String uid) async {
+    await updateUserRole(uid, UserRole.user);
+  }
+
+  /// Get all users (for admin management)
+  Future<List<UserModel>> getAllUsers() async {
+    try {
+      final snapshot = await _firestore
+          .collection('users')
+          .orderBy('createdAt', descending: true)
+          .get();
+
+      return snapshot.docs.map((doc) => UserModel.fromFirestore(doc)).toList();
+    } catch (e) {
+      throw Exception('Failed to get all users: ${e.toString()}');
+    }
+  }
+
+  /// Stream of all users
+  Stream<List<UserModel>> getAllUsersStream() {
+    return _firestore
+        .collection('users')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) =>
+            snapshot.docs.map((doc) => UserModel.fromFirestore(doc)).toList());
+  }
+
   // ==================== VALIDATION ====================
 
   /// Check if username is available

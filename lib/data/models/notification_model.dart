@@ -5,6 +5,8 @@ enum NotificationType {
   system,
   payment,
   chapterUpdate,
+  approved,
+  rejected,
 }
 
 /// Extension to get display properties for notification type
@@ -17,6 +19,10 @@ extension NotificationTypeExtension on NotificationType {
         return 'Thanh toán';
       case NotificationType.chapterUpdate:
         return 'Chương mới';
+      case NotificationType.approved:
+        return 'Đã duyệt';
+      case NotificationType.rejected:
+        return 'Bị từ chối';
     }
   }
 
@@ -28,6 +34,10 @@ extension NotificationTypeExtension on NotificationType {
         return 'payments';
       case NotificationType.chapterUpdate:
         return 'menu_book';
+      case NotificationType.approved:
+        return 'check_circle';
+      case NotificationType.rejected:
+        return 'cancel';
     }
   }
 }
@@ -35,6 +45,7 @@ extension NotificationTypeExtension on NotificationType {
 /// Notification model for app notifications
 class NotificationModel {
   final String id;
+  final String userId;
   final String title;
   final String message;
   final NotificationType type;
@@ -45,6 +56,7 @@ class NotificationModel {
 
   const NotificationModel({
     required this.id,
+    required this.userId,
     required this.title,
     required this.message,
     required this.type,
@@ -59,6 +71,7 @@ class NotificationModel {
     final data = doc.data() as Map<String, dynamic>;
     return NotificationModel(
       id: doc.id,
+      userId: data['userId'] as String? ?? '',
       title: data['title'] as String? ?? '',
       message: data['message'] as String? ?? '',
       type: _typeFromString(data['type'] as String?),
@@ -73,6 +86,7 @@ class NotificationModel {
   factory NotificationModel.fromMap(Map<String, dynamic> map, String id) {
     return NotificationModel(
       id: id,
+      userId: map['userId'] as String? ?? '',
       title: map['title'] as String? ?? '',
       message: map['message'] as String? ?? '',
       type: _typeFromString(map['type'] as String?),
@@ -86,6 +100,7 @@ class NotificationModel {
   /// Convert to Map for Firestore
   Map<String, dynamic> toMap() {
     return {
+      'userId': userId,
       'title': title,
       'message': message,
       'type': type.name,
@@ -99,6 +114,7 @@ class NotificationModel {
   /// Copy with updated fields
   NotificationModel copyWith({
     String? id,
+    String? userId,
     String? title,
     String? message,
     NotificationType? type,
@@ -109,6 +125,7 @@ class NotificationModel {
   }) {
     return NotificationModel(
       id: id ?? this.id,
+      userId: userId ?? this.userId,
       title: title ?? this.title,
       message: message ?? this.message,
       type: type ?? this.type,
@@ -126,6 +143,10 @@ class NotificationModel {
         return NotificationType.payment;
       case 'chapterUpdate':
         return NotificationType.chapterUpdate;
+      case 'approved':
+        return NotificationType.approved;
+      case 'rejected':
+        return NotificationType.rejected;
       default:
         return NotificationType.system;
     }

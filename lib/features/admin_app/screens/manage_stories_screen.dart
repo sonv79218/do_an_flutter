@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/services/comic_service.dart';
+import '../../../core/services/notification_service.dart';
 import '../../../data/models/comic.dart';
 
 /// Screen for admins to manage story approvals
@@ -13,6 +14,7 @@ class ManageStoriesScreen extends StatefulWidget {
 
 class _ManageStoriesScreenState extends State<ManageStoriesScreen> {
   final ComicService _comicService = ComicService();
+  final NotificationService _notificationService = NotificationService();
 
   @override
   Widget build(BuildContext context) {
@@ -222,10 +224,19 @@ class _ManageStoriesScreenState extends State<ManageStoriesScreen> {
 
     if (confirm == true && mounted) {
       try {
+        // Update comic status
         await _comicService.updateApprovalStatus(
           comic.id,
           ApprovalStatus.approved,
         );
+
+        // Send notification to author
+        await _notificationService.createApprovalNotification(
+          authorId: comic.authorId,
+          comicTitle: comic.title,
+          comicId: comic.id,
+        );
+
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -271,10 +282,19 @@ class _ManageStoriesScreenState extends State<ManageStoriesScreen> {
 
     if (confirm == true && mounted) {
       try {
+        // Update comic status
         await _comicService.updateApprovalStatus(
           comic.id,
           ApprovalStatus.rejected,
         );
+
+        // Send notification to author
+        await _notificationService.createRejectionNotification(
+          authorId: comic.authorId,
+          comicTitle: comic.title,
+          comicId: comic.id,
+        );
+
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

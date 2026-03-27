@@ -76,7 +76,26 @@ class UnlockService {
           'coins': FieldValue.increment(-coinCost),
         });
 
-        // 4. Add to unlocked chapters
+        // 4. Record spend transaction
+        final spendTxnId = '${userId}_${chapterId}_${DateTime.now().millisecondsSinceEpoch}';
+        final spendTxnRef = _firestore
+            .collection('users')
+            .doc(userId)
+            .collection('transactions')
+            .doc(spendTxnId);
+
+        transaction.set(spendTxnRef, {
+          'type': 'SPEND',
+          'userId': userId,
+          'comicId': comicId,
+          'comicTitle': comicTitle,
+          'chapterNumber': chapterNumber,
+          'amount': coinCost,
+          'status': 'SUCCESS',
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
+        // 5. Add to unlocked chapters
         transaction.set(unlockedDoc, {
           'comicId': comicId,
           'comicTitle': comicTitle,

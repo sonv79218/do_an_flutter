@@ -32,7 +32,7 @@ class UserAuthWrapper extends StatelessWidget {
         // 3. User authenticated → Check role
         
         // ⚠️ SECURITY CHECK: Only allow role = "user" in User App
-        if (authController.userRole != UserRole.user) {
+        if (authController.userRole != UserRole.author && authController.userRole != UserRole.user) {
           // User has admin or other role → Deny access
           return _buildAccessDeniedScreen(context, authController);
         }

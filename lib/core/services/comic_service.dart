@@ -22,8 +22,10 @@ class ComicService {
     required String title,
     required String description,
     required String author,
+    required String authorId,
     required String artist,
     required ComicStatus status,
+    required ApprovalStatus approvalStatus,
     required List<String> genres,
     required List<String> tags,
     // required int coin,
@@ -52,8 +54,10 @@ class ComicService {
         slug: slug,
         description: description,
         author: author,
+        authorId: authorId,
         artist: artist,
         status: status,
+        approvalStatus: approvalStatus,
         genres: genres,
         tags: tags,
         // coin: coin,
@@ -98,13 +102,20 @@ class ComicService {
   // ==================== READ ====================
 
   /// Get all comics with optional filters
+  /// For user-facing queries, only returns approved comics by default
   Stream<List<Comic>> getComics({
     ComicStatus? status,
     String? genre,
     bool? isFree,
     int limit = 20,
+    bool approvedOnly = true,
   }) {
     Query<Map<String, dynamic>> query = _comicsCollection;
+
+    // For user-facing queries, only show approved comics
+    if (approvedOnly) {
+      query = query.where('approvalStatus', isEqualTo: ApprovalStatus.approved.value);
+    }
 
     // Filter by status
     if (status != null) {
@@ -211,6 +222,7 @@ class ComicService {
     String? author,
     String? artist,
     ComicStatus? status,
+    ApprovalStatus? approvalStatus,
     List<String>? genres,
     List<String>? tags,
     int? coin,
@@ -232,6 +244,7 @@ class ComicService {
       if (author != null) updates['author'] = author;
       if (artist != null) updates['artist'] = artist;
       if (status != null) updates['status'] = status.name;
+      if (approvalStatus != null) updates['approvalStatus'] = approvalStatus.value;
       if (genres != null) updates['genres'] = genres;
       if (tags != null) updates['tags'] = tags;
       if (coin != null) updates['coin'] = coin;
@@ -242,6 +255,42 @@ class ComicService {
     } catch (e) {
       throw Exception('Failed to update comic: $e');
     }
+  }
+
+  /// Update approval status for a comic
+  Future<void> updateApprovalStatus(String comicId, ApprovalStatus status) async {
+    try {
+      await _comicsCollection.doc(comicId).update({
+        'approvalStatus': status.value,
+        'updatedAt': Timestamp.now(),
+      });
+    } catch (e) {
+      throw Exception('Failed to update approval status: $e');
+    }
+  }
+
+  /// Get pending comics for admin approval
+  Stream<List<Comic>> getPendingComics() {
+    return _comicsCollection
+        .where('approvalStatus', isEqualTo: ApprovalStatus.pending.value)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map(
+          (snapshot) =>
+              snapshot.docs.map((doc) => Comic.fromFirestore(doc)).toList(),
+        );
+  }
+
+  /// Get all comics by a specific author
+  Stream<List<Comic>> getComicsByAuthor(String authorId) {
+    return _comicsCollection
+        .where('authorId', isEqualTo: authorId)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map(
+          (snapshot) =>
+              snapshot.docs.map((doc) => Comic.fromFirestore(doc)).toList(),
+        );
   }
 
   /// Increment view count

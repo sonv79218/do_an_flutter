@@ -27,8 +27,10 @@ class _ComicListScreenState extends State<ComicListScreen> {
   void initState() {
     super.initState();
     // Create stream once, never recreate
+    // Only fetch approved comics for user-facing view
     _comicStream = _firestore
         .collection('comics')
+        .where('approvalStatus', isEqualTo: 'approved')
         .orderBy('createdAt', descending: true)
         .snapshots();
   }

@@ -1,5 +1,32 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// Enum for comic approval status
+enum ApprovalStatus {
+  pending,
+  approved,
+  rejected;
+
+  String get value => name;
+
+  String get displayName {
+    switch (this) {
+      case ApprovalStatus.pending:
+        return 'Chờ duyệt';
+      case ApprovalStatus.approved:
+        return 'Đã duyệt';
+      case ApprovalStatus.rejected:
+        return 'Từ chối';
+    }
+  }
+
+  static ApprovalStatus fromString(String value) {
+    return ApprovalStatus.values.firstWhere(
+      (e) => e.name == value,
+      orElse: () => ApprovalStatus.pending,
+    );
+  }
+}
+
 /// Enum for comic status
 enum ComicStatus {
   ongoing,
@@ -34,8 +61,10 @@ class Comic {
   final String slug;
   final String description;
   final String author;
+  final String authorId; // Firebase Auth UID of the creator
   final String artist;
   final ComicStatus status;
+  final ApprovalStatus approvalStatus; // For approval workflow
   final List<String> genres;
   final List<String> tags;
   // final int coin; // Base coin price (for reference/future use)
@@ -53,8 +82,10 @@ class Comic {
     required this.slug,
     required this.description,
     required this.author,
+    required this.authorId,
     required this.artist,
     required this.status,
+    required this.approvalStatus,
     required this.genres,
     required this.tags,
     // required this.coin,
@@ -79,8 +110,10 @@ class Comic {
       slug: map['slug'] as String? ?? '',
       description: map['description'] as String? ?? '',
       author: map['author'] as String? ?? '',
+      authorId: map['authorId'] as String? ?? '',
       artist: map['artist'] as String? ?? '',
       status: ComicStatus.fromString(map['status'] as String? ?? 'ongoing'),
+      approvalStatus: ApprovalStatus.fromString(map['approvalStatus'] as String? ?? 'pending'),
       genres: List<String>.from(map['genres'] as List? ?? []),
       tags: List<String>.from(map['tags'] as List? ?? []),
       // coin: coin,
@@ -107,8 +140,10 @@ class Comic {
       'slug': slug,
       'description': description,
       'author': author,
+      'authorId': authorId,
       'artist': artist,
       'status': status.name,
+      'approvalStatus': approvalStatus.value,
       'genres': genres,
       'tags': tags,
       // 'coin': coin,
@@ -129,8 +164,10 @@ class Comic {
     String? slug,
     String? description,
     String? author,
+    String? authorId,
     String? artist,
     ComicStatus? status,
+    ApprovalStatus? approvalStatus,
     List<String>? genres,
     List<String>? tags,
     // int? coin,
@@ -148,8 +185,10 @@ class Comic {
       slug: slug ?? this.slug,
       description: description ?? this.description,
       author: author ?? this.author,
+      authorId: authorId ?? this.authorId,
       artist: artist ?? this.artist,
       status: status ?? this.status,
+      approvalStatus: approvalStatus ?? this.approvalStatus,
       genres: genres ?? this.genres,
       tags: tags ?? this.tags,
       // coin: coin ?? this.coin,
@@ -171,8 +210,10 @@ class Comic {
       slug: '',
       description: '',
       author: '',
+      authorId: '',
       artist: '',
       status: ComicStatus.ongoing,
+      approvalStatus: ApprovalStatus.pending,
       genres: [],
       tags: [],
       // coin: 0,

@@ -7,6 +7,7 @@ import 'comic_management_screen.dart';
 import 'admin_statistics_screen.dart';
 import 'admin_profile_screen.dart';
 import 'user_management_screen.dart';
+import 'manage_stories_screen.dart';
 //Lý do dùng StatefulWidget:
 //Vì có _currentIndex để đổi tab.
 class AdminHomeScreen extends StatefulWidget {
@@ -19,16 +20,18 @@ class AdminHomeScreen extends StatefulWidget {
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
   int _currentIndex = 0;
 
-  final List<Widget> _screens = const [
+  final List<Widget> _screens = [
     AdminDashboardScreen(),
     ComicManagementScreen(),
     UserManagementScreen(),
     AdminStatisticsScreen(),
+    ManageStoriesScreen(),
     AdminProfileScreen(),
   ];
 
   @override
   Widget build(BuildContext context) {
+    print("Current index: $_currentIndex");
     final authController = context.watch<AuthController>();
 
     return Scaffold(
@@ -67,10 +70,10 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               title: const Text('Dashboard'),
               selected: _currentIndex == 0,
               onTap: () {
+                Navigator.pop(context);
                 setState(() {
                   _currentIndex = 0;
                 });
-                Navigator.pop(context);
               },
             ),
             // quản lý truyện
@@ -79,10 +82,10 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               title: const Text('Quản lý truyện'),
               selected: _currentIndex == 1,
               onTap: () {
+                Navigator.pop(context);
                 setState(() {
                   _currentIndex = 1;
                 });
-                Navigator.pop(context);
               },
             ),
             // quản lý người dùng
@@ -91,10 +94,10 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               title: const Text('Quản lý người dùng'),
               selected: _currentIndex == 2,
               onTap: () {
+                Navigator.pop(context);
                 setState(() {
                   _currentIndex = 2;
                 });
-                Navigator.pop(context);
               },
             ),
             // thống kê
@@ -103,10 +106,22 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               title: const Text('Thống kê'),
               selected: _currentIndex == 3,
               onTap: () {
+                Navigator.pop(context);
                 setState(() {
                   _currentIndex = 3;
                 });
+              },
+            ),
+// 👉 Manage Stories (DUYỆT TRUYỆN)
+            ListTile(
+              leading: const Icon(Icons.pending_actions),
+              title: const Text('Duyệt truyện'),
+              selected: _currentIndex == 4,
+              onTap: () {
                 Navigator.pop(context);
+                setState(() {
+                  _currentIndex = 4;
+                });
               },
             ),
             const Divider(),
@@ -114,12 +129,12 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             ListTile(
               leading: const Icon(Icons.person),
               title: const Text('Tài khoản'),
-              selected: _currentIndex == 4,
+              selected: _currentIndex == 5,
               onTap: () {
-                setState(() {
-                  _currentIndex = 4;
-                });
                 Navigator.pop(context);
+                setState(() {
+                  _currentIndex = 5;
+                });
               },
             ),
             //đăng xuất
@@ -157,6 +172,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         ),
       ),
       body: IndexedStack(
+        key: ValueKey(_currentIndex),
         index: _currentIndex,
         children: _screens,
       ),
@@ -174,6 +190,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       case 3:
         return 'Thống kê';
       case 4:
+        return 'Duyệt truyện';
+      case 5:
         return 'Tài khoản';
       default:
         return 'Admin Panel';

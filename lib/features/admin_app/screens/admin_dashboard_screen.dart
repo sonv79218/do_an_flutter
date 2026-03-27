@@ -118,7 +118,7 @@ class AdminDashboardScreen extends StatelessWidget {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => const ComicFormScreen(),
+                    builder: (context) => const ComicFormScreen(isAdmin: true),
                   ),
                 );
               },

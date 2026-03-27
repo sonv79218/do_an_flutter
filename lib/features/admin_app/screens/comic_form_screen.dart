@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:my_app/data/models/comic.dart';
 import 'package:my_app/core/services/comic_service.dart';
 import 'package:my_app/services/cloudinary_service.dart';
@@ -10,8 +11,9 @@ import 'package:my_app/services/cloudinary_service.dart';
 
 class ComicFormScreen extends StatefulWidget {
   final Comic? comic;
+  final bool isAdmin;
 
-  const ComicFormScreen({super.key, this.comic});
+  const ComicFormScreen({super.key, this.comic, this.isAdmin = false});
 
   @override
   State<ComicFormScreen> createState() => _ComicFormScreenState();
@@ -21,6 +23,7 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final ComicService _comicService = ComicService();
   final ImagePicker _imagePicker = ImagePicker();
+  final FirebaseAuth _auth = FirebaseAuth.instance;
 
   // Form controllers
   late TextEditingController _titleController;
@@ -415,6 +418,9 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
     setState(() => _isLoading = true);
 
     try {
+      // Get current user ID from FirebaseAuth
+      final currentUserId = _auth.currentUser?.uid ?? '';
+
       if (_isEditing) {
         // Update existing comic
         await _comicService.updateComic(
@@ -439,12 +445,19 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
         }
       } else {
         // Create new comic
+        // Set approval status based on isAdmin flag
+        final approvalStatus = widget.isAdmin
+            ? ApprovalStatus.approved
+            : ApprovalStatus.pending;
+
         await _comicService.createComic(
           title: _titleController.text.trim(),
           description: _descriptionController.text.trim(),
           author: _authorController.text.trim(),
+          authorId: currentUserId,
           artist: _artistController.text.trim(),
           status: _selectedStatus,
+          approvalStatus: approvalStatus,
           genres: _genres,
           tags: _tags,
           // coin: _coin,
@@ -453,8 +466,11 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
         );
 
         if (mounted) {
+          final message = widget.isAdmin
+              ? 'Đã tạo truyện mới thành công (đã duyệt)'
+              : 'Đã tạo truyện mới thành công (đang chờ duyệt)';
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Đã tạo truyện mới thành công')),
+            SnackBar(content: Text(message)),
           );
           Navigator.pop(context);
         }

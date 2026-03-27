@@ -252,7 +252,7 @@ class _ComicManagementScreenState extends State<ComicManagementScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => const ComicFormScreen(),
+        builder: (context) => const ComicFormScreen(isAdmin: true),
       ),
     );
   }
@@ -270,7 +270,7 @@ class _ComicManagementScreenState extends State<ComicManagementScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => ComicFormScreen(comic: comic),
+        builder: (context) => ComicFormScreen(comic: comic, isAdmin: true),
       ),
     );
   }

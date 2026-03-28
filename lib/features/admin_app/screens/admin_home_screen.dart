@@ -8,6 +8,7 @@ import 'admin_statistics_screen.dart';
 import 'admin_profile_screen.dart';
 import 'user_management_screen.dart';
 import 'manage_stories_screen.dart';
+import 'manage_chapter_approvals_screen.dart';
 //Lý do dùng StatefulWidget:
 //Vì có _currentIndex để đổi tab.
 class AdminHomeScreen extends StatefulWidget {
@@ -26,6 +27,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     UserManagementScreen(),
     AdminStatisticsScreen(),
     ManageStoriesScreen(),
+    ManageChapterApprovalsScreen(),
     AdminProfileScreen(),
   ];
 
@@ -124,16 +126,28 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 });
               },
             ),
-            const Divider(),
-            // tài khoản
+
             ListTile(
-              leading: const Icon(Icons.person),
-              title: const Text('Tài khoản'),
+              leading: const Icon(Icons.fact_check),
+              title: const Text('Duyệt chương'),
               selected: _currentIndex == 5,
               onTap: () {
                 Navigator.pop(context);
                 setState(() {
                   _currentIndex = 5;
+                });
+              },
+            ),
+            const Divider(),
+            // tài khoản
+            ListTile(
+              leading: const Icon(Icons.person),
+              title: const Text('Tài khoản'),
+              selected: _currentIndex == 6,
+              onTap: () {
+                Navigator.pop(context);
+                setState(() {
+                  _currentIndex = 6;
                 });
               },
             ),
@@ -192,6 +206,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       case 4:
         return 'Duyệt truyện';
       case 5:
+        return 'Duyệt chương';
+      case 6:
         return 'Tài khoản';
       default:
         return 'Admin Panel';

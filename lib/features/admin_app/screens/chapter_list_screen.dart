@@ -2,36 +2,42 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../data/models/comic.dart';
 import '../../../data/models/chapter.dart';
+import '../../../core/services/chapter_service.dart';
 import 'chapter_form_screen.dart';
 
 /// Chapter List Screen for Admin
 /// Manage chapters for a specific comic
 class ChapterListScreen extends StatelessWidget {
   final Comic comic;
+  final bool isAdmin;
 
   const ChapterListScreen({
     super.key,
     required this.comic,
+    this.isAdmin = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final chapterService = ChapterService();
+
     return Scaffold(
       appBar: AppBar(
         title: Text(comic.title),
-        // subtitle: const Text('Quản lý chương'),
       ),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('comics')
-            .doc(comic.id)
-            .collection('chapters')
-            .orderBy('number')
-            .snapshots(),
+      body: StreamBuilder<List<Chapter>>(
+        stream: chapterService.getChaptersByComic(comic.id),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Center(
-              child: Text('Lỗi: ${snapshot.error}'),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.error_outline, size: 64, color: Colors.red),
+                  const SizedBox(height: 16),
+                  Text('Lỗi: ${snapshot.error}'),
+                ],
+              ),
             );
           }
 
@@ -41,9 +47,9 @@ class ChapterListScreen extends StatelessWidget {
             );
           }
 
-          final docs = snapshot.data?.docs ?? [];
+          final chapters = snapshot.data ?? [];
 
-          if (docs.isEmpty) {
+          if (chapters.isEmpty) {
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -74,25 +80,11 @@ class ChapterListScreen extends StatelessWidget {
 
           return ListView.builder(
             padding: const EdgeInsets.all(16),
-            itemCount: docs.length,
-            // itemBuilder: (context, index) {
-            //
-            //   final chapter = Chapter.fromMap(
-            //     docs[index].data() as Map<String, dynamic>,
-            //   );
-            //   return _buildChapterCard(context, chapter);
-            // }
+            itemCount: chapters.length,
             itemBuilder: (context, index) {
-              final doc = docs[index];
-
-              final chapter = Chapter.fromMap(
-                doc.data() as Map<String, dynamic>,
-                doc.id,
-              );
-
+              final chapter = chapters[index];
               return _buildChapterCard(context, chapter);
             },
-
           );
         },
       ),
@@ -119,25 +111,43 @@ class ChapterListScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 4),
-            // Text('${chapter.imageCount} ảnh • ${chapter.fileSizeMB.toStringAsFixed(1)} MB'),
             Text('${chapter.imageCount} ảnh'),
             const SizedBox(height: 4),
-            Text(
-              'Ngày tạo: ${_formatDate(chapter.createdAt)}',
-              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+            Row(
+              children: [
+                if (chapter.isFree)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.green.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text(
+                      'Miễn phí',
+                      style: TextStyle(fontSize: 10, color: Colors.green),
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      '${chapter.coin} xu',
+                      style: const TextStyle(fontSize: 10, color: Colors.amber),
+                    ),
+                  ),
+                const SizedBox(width: 8),
+                _buildApprovalBadge(chapter.approvalStatus),
+              ],
             ),
           ],
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (chapter.isFree)
-              const Chip(
-                label: Text('Miễn phí', style: TextStyle(fontSize: 10)),
-                backgroundColor: Colors.green,
-                labelStyle: TextStyle(color: Colors.white),
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
             PopupMenuButton<String>(
               onSelected: (value) {
                 switch (value) {
@@ -174,15 +184,61 @@ class ChapterListScreen extends StatelessWidget {
     );
   }
 
-  String _formatDate(DateTime date) {
-    return '${date.day}/${date.month}/${date.year}';
+  Widget _buildApprovalBadge(ChapterApprovalStatus status) {
+    Color backgroundColor;
+    Color textColor;
+    String text;
+    IconData icon;
+
+    switch (status) {
+      case ChapterApprovalStatus.approved:
+        backgroundColor = Colors.green.withOpacity(0.15);
+        textColor = Colors.green[800]!;
+        text = 'Đã duyệt';
+        icon = Icons.check_circle;
+        break;
+      case ChapterApprovalStatus.pending:
+        backgroundColor = Colors.orange.withOpacity(0.15);
+        textColor = Colors.orange[800]!;
+        text = 'Chờ duyệt';
+        icon = Icons.pending;
+        break;
+      case ChapterApprovalStatus.rejected:
+        backgroundColor = Colors.red.withOpacity(0.15);
+        textColor = Colors.red[800]!;
+        text = 'Từ chối';
+        icon = Icons.cancel;
+        break;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: textColor),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: TextStyle(fontSize: 10, color: textColor),
+          ),
+        ],
+      ),
+    );
   }
 
   void _addChapter(BuildContext context) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => ChapterFormScreen(comic: comic),
+        builder: (context) => ChapterFormScreen(
+          comic: comic,
+          isAdmin: isAdmin,
+        ),
       ),
     );
   }
@@ -191,7 +247,11 @@ class ChapterListScreen extends StatelessWidget {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => ChapterFormScreen(comic: comic, chapter: chapter),
+        builder: (context) => ChapterFormScreen(
+          comic: comic,
+          chapter: chapter,
+          isAdmin: isAdmin,
+        ),
       ),
     );
   }
@@ -221,21 +281,8 @@ class ChapterListScreen extends StatelessWidget {
 
     if (confirm == true) {
       try {
-        // Delete chapter document
-        await FirebaseFirestore.instance
-            .collection('comics')
-            .doc(comic.id)
-            .collection('chapters')
-            .doc(chapter.id)
-            .delete();
-
-        // Update total chapters count
-        await FirebaseFirestore.instance
-            .collection('comics')
-            .doc(comic.id)
-            .update({
-          'totalChapters': FieldValue.increment(-1),
-        });
+        final chapterService = ChapterService();
+        await chapterService.deleteChapter(comic.id, chapter.id);
 
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -256,7 +303,3 @@ class ChapterListScreen extends StatelessWidget {
     }
   }
 }
-
-
-
-

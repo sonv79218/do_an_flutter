@@ -514,11 +514,12 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     });
 
     try {
-      // Query Firestore for next chapter
+      // Query Firestore for next chapter (only approved chapters)
       final querySnapshot = await _firestore
           .collection('comics')
           .doc(widget.comic.id)
           .collection('chapters')
+          .where('approvalStatus', isEqualTo: 'approved')
           .where('number', isGreaterThan: widget.chapter.number)
           .orderBy('number', descending: false)
           .limit(1)
@@ -726,11 +727,12 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     });
 
     try {
-      // Query Firestore for previous chapter
+      // Query Firestore for previous chapter (only approved chapters)
       final querySnapshot = await _firestore
           .collection('comics')
           .doc(widget.comic.id)
           .collection('chapters')
+          .where('approvalStatus', isEqualTo: 'approved')
           .where('number', isLessThan: widget.chapter.number)
           .orderBy('number', descending: true)
           .limit(1)

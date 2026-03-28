@@ -1,5 +1,32 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// Enum for chapter approval status
+enum ChapterApprovalStatus {
+  pending,
+  approved,
+  rejected;
+
+  String get value => name;
+
+  String get displayName {
+    switch (this) {
+      case ChapterApprovalStatus.pending:
+        return 'Chờ duyệt';
+      case ChapterApprovalStatus.approved:
+        return 'Đã duyệt';
+      case ChapterApprovalStatus.rejected:
+        return 'Từ chối';
+    }
+  }
+
+  static ChapterApprovalStatus fromString(String value) {
+    return ChapterApprovalStatus.values.firstWhere(
+      (e) => e.name == value,
+      orElse: () => ChapterApprovalStatus.pending,
+    );
+  }
+}
+
 /// Chapter model - represents metadata stored in Firestore subcollection
 /// Images stored individually in Firebase Storage
 class Chapter {
@@ -10,6 +37,8 @@ class Chapter {
   final int imageCount;
   final int coin; // Price in coins (0 if free)
   final bool isFree;
+  final String? authorId; // Firebase Auth UID of the creator (for author-created chapters)
+  final ChapterApprovalStatus approvalStatus;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -21,6 +50,8 @@ class Chapter {
     required this.imageCount,
     required this.coin,
     required this.isFree,
+    this.authorId,
+    this.approvalStatus = ChapterApprovalStatus.approved, // Default to approved for admin-created chapters
     required this.createdAt,
     required this.updatedAt,
   });
@@ -38,6 +69,10 @@ class Chapter {
       imageCount: map['imageCount'] as int? ?? 0,
       coin: map['coin'] as int? ?? 0,
       isFree: map['isFree'] as bool? ?? true,
+      authorId: map['authorId'] as String?,
+      approvalStatus: ChapterApprovalStatus.fromString(
+        map['approvalStatus'] as String? ?? 'approved',
+      ),
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       updatedAt: (map['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
@@ -58,6 +93,8 @@ class Chapter {
       'imageCount': imageCount,
       'coin': coin,
       'isFree': isFree,
+      'authorId': authorId,
+      'approvalStatus': approvalStatus.value,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
     };
@@ -72,6 +109,8 @@ class Chapter {
     int? imageCount,
     int? coin,
     bool? isFree,
+    String? authorId,
+    ChapterApprovalStatus? approvalStatus,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -83,6 +122,8 @@ class Chapter {
       imageCount: imageCount ?? this.imageCount,
       coin: coin ?? this.coin,
       isFree: isFree ?? this.isFree,
+      authorId: authorId ?? this.authorId,
+      approvalStatus: approvalStatus ?? this.approvalStatus,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -98,6 +139,7 @@ class Chapter {
       imageCount: 0,
       coin: 0,
       isFree: true,
+      approvalStatus: ChapterApprovalStatus.approved,
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     );

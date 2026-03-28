@@ -2,20 +2,26 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:provider/provider.dart';
+import '../../../core/controllers/auth_controller.dart';
+import '../../../core/services/chapter_service.dart';
 import '../../../data/models/comic.dart';
 import '../../../data/models/chapter.dart';
 import '../../../services/cloudinary_service.dart';
 
-/// Chapter Form Screen for Admin
+/// Chapter Form Screen for Admin and Author
 /// Create or Edit chapter with multiple image uploads
+/// Authors create chapters with pending status, Admins create approved chapters
 class ChapterFormScreen extends StatefulWidget {
   final Comic comic;
   final Chapter? chapter; // null = create, non-null = edit
+  final bool isAdmin; // true = admin, false = author
 
   const ChapterFormScreen({
     super.key,
     required this.comic,
     this.chapter,
+    this.isAdmin = true,
   });
 
   @override
@@ -24,6 +30,7 @@ class ChapterFormScreen extends StatefulWidget {
 
 class _ChapterFormScreenState extends State<ChapterFormScreen> {
   final _formKey = GlobalKey<FormState>();
+  final ChapterService _chapterService = ChapterService();
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   late TextEditingController _numberController;
@@ -72,13 +79,60 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isEdit ? 'Chỉnh sửa chương' : 'Thêm chương mới'),
+        title: Text(isEdit
+            ? 'Chỉnh sửa chương'
+            : (widget.isAdmin ? 'Thêm chương mới' : 'Gửi chương mới')),
+        actions: [
+          if (!widget.isAdmin && !isEdit)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Chip(
+                avatar: const Icon(Icons.pending, size: 16),
+                label: const Text('Cần duyệt'),
+                backgroundColor: Colors.orange.withOpacity(0.2),
+              ),
+            ),
+        ],
       ),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            // Comic Info Card
+            Card(
+              child: ListTile(
+                leading: widget.comic.coverUrl.isNotEmpty
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: Image.network(
+                          widget.comic.coverUrl,
+                          width: 40,
+                          height: 60,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            width: 40,
+                            height: 60,
+                            color: Colors.grey[300],
+                            child: const Icon(Icons.book),
+                          ),
+                        ),
+                      )
+                    : Container(
+                        width: 40,
+                        height: 60,
+                        color: Colors.grey[300],
+                        child: const Icon(Icons.book),
+                      ),
+                title: Text(
+                  widget.comic.title,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text('${widget.comic.totalChapters} chương'),
+              ),
+            ),
+            const SizedBox(height: 16),
+
             // Chapter Number
             TextFormField(
               controller: _numberController,
@@ -157,6 +211,30 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
               ),
 
             if (!_isFree) const SizedBox(height: 16),
+
+            // Author notice
+            if (!widget.isAdmin && !isEdit)
+              Container(
+                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.orange.withOpacity(0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, color: Colors.orange),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Chương của bạn sẽ được gửi để duyệt trước khi hiển thị công khai.',
+                        style: TextStyle(color: Colors.orange[800]),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
 
             // Image Upload Section
             Card(
@@ -352,7 +430,9 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
               child: Text(
-                isEdit ? 'Cập nhật chương' : 'Tạo chương',
+                isEdit
+                    ? 'Cập nhật chương'
+                    : (widget.isAdmin ? 'Tạo chương' : 'Gửi chương'),
                 style: const TextStyle(fontSize: 16),
               ),
             ),
@@ -376,7 +456,6 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
       setState(() {
         for (final file in result.files) {
           if (file.path != null) {
-            // Check for duplicate by comparing file path
             final isDuplicate = _selectedImages.any(
               (existingFile) => existingFile.path == file.path,
             );
@@ -391,7 +470,6 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
         }
       });
 
-      // Show feedback to user
       if (!mounted) return;
 
       String message = '';
@@ -442,8 +520,10 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
     try {
       final isEdit = widget.chapter != null;
       final chapterNumber = int.parse(_numberController.text);
+      final authController = context.read<AuthController>();
+      final currentUserId = authController.user?.uid;
 
-      // Check for duplicate chapter number (only for new chapters or changed numbers)
+      // Check for duplicate chapter number
       final existingChapters = await _firestore
           .collection('comics')
           .doc(widget.comic.id)
@@ -452,7 +532,6 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
           .get();
 
       if (existingChapters.docs.isNotEmpty) {
-        // If editing, check if it's the same document
         if (isEdit && existingChapters.docs.first.id == widget.chapter!.id) {
           // Allow update of same chapter
         } else {
@@ -464,7 +543,6 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
       List<String> imageUrls = List.from(_existingImageUrls);
 
       if (hasNewImages) {
-        // Use Future.wait for parallel uploads with Cloudinary
         final uploadFutures = <Future<String>>[];
 
         for (int i = 0; i < _selectedImages.length; i++) {
@@ -483,9 +561,22 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
           );
         }
 
-        // Wait for all uploads to complete
         final uploadedUrls = await Future.wait(uploadFutures);
         imageUrls = uploadedUrls;
+      }
+
+      // Determine approval status
+      // - Admin: always approved
+      // - Author creating: pending
+      // - Author editing their own chapter: keep original status or pending if was pending
+      final ChapterApprovalStatus approvalStatus;
+      if (isEdit && widget.chapter != null) {
+        // When editing, keep the original approval status
+        approvalStatus = widget.chapter!.approvalStatus;
+      } else if (widget.isAdmin) {
+        approvalStatus = ChapterApprovalStatus.approved;
+      } else {
+        approvalStatus = ChapterApprovalStatus.pending;
       }
 
       final docRef = isEdit
@@ -500,10 +591,9 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
               .collection('chapters')
               .doc();
 
-      // Create chapter object
       final now = DateTime.now();
       final coin = _isFree ? 0 : (int.tryParse(_coinController.text) ?? 0);
-      
+
       final chapter = Chapter(
         id: docRef.id,
         number: chapterNumber,
@@ -512,15 +602,16 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
         imageCount: imageUrls.length,
         coin: coin,
         isFree: _isFree,
+        authorId: widget.isAdmin ? null : currentUserId,
+        approvalStatus: approvalStatus,
         createdAt: widget.chapter?.createdAt ?? now,
         updatedAt: now,
       );
 
-      // Save to Firestore
       await docRef.set(chapter.toMap());
 
-      // Update total chapters count (only for new chapter)
-      if (!isEdit) {
+      // Update total chapters count (only for approved new chapters)
+      if (!isEdit && approvalStatus == ChapterApprovalStatus.approved) {
         await _firestore.collection('comics').doc(widget.comic.id).update({
           'totalChapters': FieldValue.increment(1),
         });
@@ -528,9 +619,15 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
 
       if (!mounted) return;
 
+      final message = isEdit
+          ? 'Đã cập nhật chương'
+          : (widget.isAdmin
+              ? 'Đã tạo chương mới'
+              : 'Đã gửi chương để duyệt');
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(isEdit ? 'Đã cập nhật chương' : 'Đã tạo chương mới'),
+          content: Text(message),
           backgroundColor: Colors.green,
         ),
       );

@@ -298,12 +298,13 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
             ),
           ),
 
-          // Chapters List
+          // Chapters List (only approved chapters for users)
           StreamBuilder<QuerySnapshot>(
             stream: _firestore
                 .collection('comics')
                 .doc(widget.comic.id)
                 .collection('chapters')
+                .where('approvalStatus', isEqualTo: 'approved')
                 .orderBy('number')
                 .snapshots(),
             builder: (context, snapshot) {
@@ -636,6 +637,7 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
           .collection('comics')
           .doc(widget.comic.id)
           .collection('chapters')
+          .where('approvalStatus', isEqualTo: 'approved')
           .orderBy('number')
           .limit(1)
           .get();

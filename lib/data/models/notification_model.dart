@@ -3,20 +3,22 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// Notification type enum
 enum NotificationType {
   system,
-  payment,
+  topup,
+  purchase,
   chapterUpdate,
   approved,
-  rejected,
-}
+  rejected;
 
-/// Extension to get display properties for notification type
-extension NotificationTypeExtension on NotificationType {
+  String get value => name;
+
   String get displayName {
     switch (this) {
       case NotificationType.system:
         return 'Thông báo';
-      case NotificationType.payment:
-        return 'Thanh toán';
+      case NotificationType.topup:
+        return 'Nạp tiền';
+      case NotificationType.purchase:
+        return 'Mua truyện';
       case NotificationType.chapterUpdate:
         return 'Chương mới';
       case NotificationType.approved:
@@ -26,23 +28,16 @@ extension NotificationTypeExtension on NotificationType {
     }
   }
 
-  String get iconName {
-    switch (this) {
-      case NotificationType.system:
-        return 'campaign';
-      case NotificationType.payment:
-        return 'payments';
-      case NotificationType.chapterUpdate:
-        return 'menu_book';
-      case NotificationType.approved:
-        return 'check_circle';
-      case NotificationType.rejected:
-        return 'cancel';
-    }
+  static NotificationType fromString(String? value) {
+    return NotificationType.values.firstWhere(
+      (e) => e.name == value,
+      orElse: () => NotificationType.system,
+    );
   }
 }
 
 /// Notification model for app notifications
+/// Stored in Firestore at users/{userId}/notifications/{notificationId}
 class NotificationModel {
   final String id;
   final String userId;
@@ -53,6 +48,7 @@ class NotificationModel {
   final bool isRead;
   final String? comicId;
   final String? chapterId;
+  final Map<String, dynamic>? metadata;
 
   const NotificationModel({
     required this.id,
@@ -64,6 +60,7 @@ class NotificationModel {
     this.isRead = false,
     this.comicId,
     this.chapterId,
+    this.metadata,
   });
 
   /// Create NotificationModel from Firestore document
@@ -74,11 +71,12 @@ class NotificationModel {
       userId: data['userId'] as String? ?? '',
       title: data['title'] as String? ?? '',
       message: data['message'] as String? ?? '',
-      type: _typeFromString(data['type'] as String?),
+      type: NotificationType.fromString(data['type'] as String?),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       isRead: data['isRead'] as bool? ?? false,
       comicId: data['comicId'] as String?,
       chapterId: data['chapterId'] as String?,
+      metadata: data['metadata'] as Map<String, dynamic>?,
     );
   }
 
@@ -89,11 +87,12 @@ class NotificationModel {
       userId: map['userId'] as String? ?? '',
       title: map['title'] as String? ?? '',
       message: map['message'] as String? ?? '',
-      type: _typeFromString(map['type'] as String?),
+      type: NotificationType.fromString(map['type'] as String?),
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       isRead: map['isRead'] as bool? ?? false,
       comicId: map['comicId'] as String?,
       chapterId: map['chapterId'] as String?,
+      metadata: map['metadata'] as Map<String, dynamic>?,
     );
   }
 
@@ -103,11 +102,12 @@ class NotificationModel {
       'userId': userId,
       'title': title,
       'message': message,
-      'type': type.name,
+      'type': type.value,
       'createdAt': Timestamp.fromDate(createdAt),
       'isRead': isRead,
       'comicId': comicId,
       'chapterId': chapterId,
+      'metadata': metadata,
     };
   }
 
@@ -122,6 +122,7 @@ class NotificationModel {
     bool? isRead,
     String? comicId,
     String? chapterId,
+    Map<String, dynamic>? metadata,
   }) {
     return NotificationModel(
       id: id ?? this.id,
@@ -133,23 +134,8 @@ class NotificationModel {
       isRead: isRead ?? this.isRead,
       comicId: comicId ?? this.comicId,
       chapterId: chapterId ?? this.chapterId,
+      metadata: metadata ?? this.metadata,
     );
-  }
-
-  /// Convert notification type from string
-  static NotificationType _typeFromString(String? type) {
-    switch (type) {
-      case 'payment':
-        return NotificationType.payment;
-      case 'chapterUpdate':
-        return NotificationType.chapterUpdate;
-      case 'approved':
-        return NotificationType.approved;
-      case 'rejected':
-        return NotificationType.rejected;
-      default:
-        return NotificationType.system;
-    }
   }
 
   /// Format timestamp for display
@@ -167,6 +153,24 @@ class NotificationModel {
       return '${difference.inDays} ngày trước';
     } else {
       return '${createdAt.day}/${createdAt.month}/${createdAt.year}';
+    }
+  }
+
+  /// Get icon for notification type
+  String get iconName {
+    switch (type) {
+      case NotificationType.system:
+        return 'campaign';
+      case NotificationType.topup:
+        return 'payments';
+      case NotificationType.purchase:
+        return 'shopping_cart';
+      case NotificationType.chapterUpdate:
+        return 'menu_book';
+      case NotificationType.approved:
+        return 'check_circle';
+      case NotificationType.rejected:
+        return 'cancel';
     }
   }
 }

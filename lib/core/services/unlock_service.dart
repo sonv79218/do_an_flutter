@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'notification_service.dart';
 
 /// Service for handling chapter unlock/purchase operations
 class UnlockService {
@@ -105,6 +106,20 @@ class UnlockService {
         });
 
         return true;
+      }).then((result) async {
+        // 6. Create purchase notification after successful unlock
+        if (result == true) {
+          final notificationService = NotificationService();
+          await notificationService.createPurchaseNotification(
+            userId: userId,
+            comicTitle: comicTitle,
+            chapterNumber: chapterNumber,
+            coinsSpent: coinCost,
+            comicId: comicId,
+            chapterId: chapterId,
+          );
+        }
+        return result;
       });
     } on FirebaseException catch (e) {
       if (e.code == 'PERMISSION_DENIED') {

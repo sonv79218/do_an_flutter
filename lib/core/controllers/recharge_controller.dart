@@ -2,14 +2,16 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/coin_package.dart';
+import '../services/notification_service.dart';
 
 /// Recharge Controller - manages coin top-up state
-/// 
+///
 /// Responsibilities:
 /// - Hold current coin balance
 /// - Manage package selection
 /// - Handle recharge with Firestore
-/// 
+/// - Send notification on successful topup
+///
 /// Does NOT:
 /// - Handle UI rendering
 class RechargeController extends ChangeNotifier {
@@ -116,6 +118,13 @@ class RechargeController extends ChangeNotifier {
 
       // Update local balance
       _currentCoins += coinsToAdd;
+
+      // Create topup notification
+      final notificationService = NotificationService();
+      await notificationService.createTopupNotification(
+        userId: uid,
+        coinsAdded: coinsToAdd,
+      );
 
       // Clear selection after successful recharge
       _selectedPackage = null;

@@ -236,14 +236,29 @@ class _NotificationScreenState extends State<NotificationScreen> {
   void _handleNotificationTap(NotificationModel notification, String userId) async {
     // Mark as read if unread
     if (!notification.isRead) {
-      await _notificationService.markAsRead(notification.id);
+      await _notificationService.markAsRead(userId, notification.id);
     }
 
     // Handle based on type
     switch (notification.type) {
+      case NotificationType.topup:
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Nạp tiền thành công!'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+        break;
+      case NotificationType.purchase:
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Mua truyện thành công!'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+        break;
       case NotificationType.approved:
       case NotificationType.rejected:
-        // Navigate to comic detail or show info
         if (notification.comicId != null) {
           _showComicStatusDialog(notification);
         }
@@ -252,19 +267,11 @@ class _NotificationScreenState extends State<NotificationScreen> {
         if (notification.comicId != null && notification.chapterId != null) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Đang mở: ${notification.title}'),
+              content: Text('Thông báo: ${notification.title}'),
               duration: const Duration(seconds: 2),
             ),
           );
         }
-        break;
-      case NotificationType.payment:
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Đã xử lý thông báo thanh toán'),
-            duration: Duration(seconds: 2),
-          ),
-        );
         break;
       case NotificationType.system:
         _showSystemNotificationDetail(notification);
@@ -441,15 +448,20 @@ class NotificationItem extends StatelessWidget {
     Color backgroundColor;
 
     switch (notification.type) {
+      case NotificationType.topup:
+        iconData = Icons.account_balance_wallet;
+        iconColor = Colors.green;
+        backgroundColor = Colors.green.withOpacity(0.1);
+        break;
+      case NotificationType.purchase:
+        iconData = Icons.shopping_cart;
+        iconColor = Colors.purple;
+        backgroundColor = Colors.purple.withOpacity(0.1);
+        break;
       case NotificationType.chapterUpdate:
         iconData = Icons.menu_book;
         iconColor = Colors.blue;
         backgroundColor = Colors.blue.withOpacity(0.1);
-        break;
-      case NotificationType.payment:
-        iconData = Icons.payments;
-        iconColor = Colors.green;
-        backgroundColor = Colors.green.withOpacity(0.1);
         break;
       case NotificationType.approved:
         iconData = Icons.check_circle;
@@ -488,13 +500,17 @@ class NotificationItem extends StatelessWidget {
     String badgeText;
 
     switch (notification.type) {
+      case NotificationType.topup:
+        badgeColor = Colors.green;
+        badgeText = 'Nạp tiền';
+        break;
+      case NotificationType.purchase:
+        badgeColor = Colors.purple;
+        badgeText = 'Mua truyện';
+        break;
       case NotificationType.chapterUpdate:
         badgeColor = Colors.blue;
         badgeText = 'Chương mới';
-        break;
-      case NotificationType.payment:
-        badgeColor = Colors.green;
-        badgeText = 'Thanh toán';
         break;
       case NotificationType.approved:
         badgeColor = Colors.green;

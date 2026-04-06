@@ -7,6 +7,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:my_app/data/models/comic.dart';
 import 'package:my_app/core/services/comic_service.dart';
 import 'package:my_app/services/cloudinary_service.dart';
+import 'package:my_app/core/widgets/genre_picker.dart';
+import 'package:my_app/core/constants/genres.dart';
 
 
 class ComicFormScreen extends StatefulWidget {
@@ -272,25 +274,39 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
         ),
         const SizedBox(height: 16),
 
-        // Genres
-        _buildChipInput(
-          label: 'Thể loại',
-          items: _genres,
-          onAdd: (value) {
-            setState(() => _genres.add(value));
-          },
-          onDelete: (index) {
-            setState(() => _genres.removeAt(index));
-          },
+        // Genres - Using GenrePicker with predefined genres
+        Text(
+          'Thể loại',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
         ),
+        const SizedBox(height: 8),
+        GenrePicker(
+          selectedGenres: _genres,
+          onChanged: (genres) {
+            setState(() => _genres = genres);
+          },
+          maxSelections: 5,
+          label: null,
+        ),
+        if (_genres.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Vui lòng chọn ít nhất 1 thể loại',
+              style: TextStyle(color: Colors.red[400], fontSize: 12),
+            ),
+          ),
         const SizedBox(height: 16),
 
-        // Tags
+        // Tags - free-form input (no validation)
         _buildChipInput(
-          label: 'Tags',
+          label: 'Tags (tự do)',
+          hint: 'Nhấn Enter để thêm tag',
           items: _tags,
           onAdd: (value) {
-            setState(() => _tags.add(value));
+            setState(() => _tags.add(value.toLowerCase().trim()));
           },
           onDelete: (index) {
             setState(() => _tags.removeAt(index));
@@ -305,6 +321,7 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
     required List<String> items,
     required Function(String) onAdd,
     required Function(int) onDelete,
+    String? hint,
   }) {
     final controller = TextEditingController();
 
@@ -318,6 +335,7 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
                 controller: controller,
                 decoration: InputDecoration(
                   labelText: label,
+                  hintText: hint,
                   border: const OutlineInputBorder(),
                 ),
                 onSubmitted: (value) {
@@ -415,6 +433,23 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
       return;
     }
 
+    // Validate genres (must have at least 1)
+    if (_genres.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng chọn ít nhất 1 thể loại')),
+      );
+      return;
+    }
+
+    // Normalize genres to valid values
+    final normalizedGenres = AppGenres.normalizeList(_genres);
+    if (normalizedGenres.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Thể loại không hợp lệ')),
+      );
+      return;
+    }
+
     setState(() => _isLoading = true);
 
     try {
@@ -430,7 +465,7 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
           author: _authorController.text.trim(),
           artist: _artistController.text.trim(),
           status: _selectedStatus,
-          genres: _genres,
+          genres: normalizedGenres,
           tags: _tags,
           // coin: _coin,
           isFree: _isFree,
@@ -458,7 +493,7 @@ class _ComicFormScreenState extends State<ComicFormScreen> {
           artist: _artistController.text.trim(),
           status: _selectedStatus,
           approvalStatus: approvalStatus,
-          genres: _genres,
+          genres: normalizedGenres,
           tags: _tags,
           // coin: _coin,
           isFree: _isFree,

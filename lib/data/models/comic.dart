@@ -1,4 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../core/constants/genres.dart';
+import '../../../core/utils/keyword_utils.dart';
 
 /// Enum for comic approval status
 enum ApprovalStatus {
@@ -75,6 +77,7 @@ class Comic {
   final int likeCount;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final List<String> titleKeywords; // Pre-computed search keywords for recommendations
 // tạo object
   const Comic({
     required this.id,
@@ -96,17 +99,32 @@ class Comic {
     required this.likeCount,
     required this.createdAt,
     required this.updatedAt,
+    this.titleKeywords = const [],
   });
 
   /// Create Comic from Firestore document
   /// adapter dịch data từ Firestore về model
+  /// Genres are automatically normalized to valid genres
   factory Comic.fromMap(Map<String, dynamic> map, String id) {
     // Handle coin field - Firestore may return int or double
     // final coinValue = map['coin'] ?? map['price'] ?? 0;
     // final coin = coinValue is int ? coinValue : (coinValue as double).toInt();
+    
+    // Normalize genres to valid values
+    final rawGenres = List<String>.from(map['genres'] as List? ?? []);
+    final normalizedGenres = AppGenres.normalizeList(rawGenres);
+    
+    // Generate title keywords if not present
+    final titleKeywordsRaw = List<String>.from(map['titleKeywords'] as List? ?? []);
+    final title = map['title'] as String? ?? '';
+    final rawTags = List<String>.from(map['tags'] as List? ?? []);
+    final titleKeywords = titleKeywordsRaw.isNotEmpty 
+        ? titleKeywordsRaw 
+        : _generateTitleKeywords(title, genres: rawGenres, tags: rawTags);
+
     return Comic(
       id: id,
-      title: map['title'] as String? ?? '',
+      title: title,
       slug: map['slug'] as String? ?? '',
       description: map['description'] as String? ?? '',
       author: map['author'] as String? ?? '',
@@ -114,7 +132,7 @@ class Comic {
       artist: map['artist'] as String? ?? '',
       status: ComicStatus.fromString(map['status'] as String? ?? 'ongoing'),
       approvalStatus: ApprovalStatus.fromString(map['approvalStatus'] as String? ?? 'pending'),
-      genres: List<String>.from(map['genres'] as List? ?? []),
+      genres: normalizedGenres,
       tags: List<String>.from(map['tags'] as List? ?? []),
       // coin: coin,
       isFree: map['isFree'] as bool? ?? true,
@@ -124,7 +142,27 @@ class Comic {
       likeCount: map['likeCount'] as int? ?? 0,
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       updatedAt: (map['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      titleKeywords: titleKeywords,
     );
+  }
+
+  /// Generate title keywords from title for search optimization
+  /// Uses KeywordUtils for comprehensive Vietnamese accent removal and synonym mapping
+  static List<String> _generateTitleKeywords(
+    String title, {
+    List<String>? genres,
+    List<String>? tags,
+  }) {
+    if (title.isEmpty) return [];
+    
+    // Use KeywordUtils for comprehensive keyword generation
+    final keywords = KeywordUtils.generateKeywords(
+      title,
+      genres ?? [],
+      tags ?? [],
+    );
+    
+    return keywords.toList();
   }
 
   /// Create Comic from Firestore DocumentSnapshot
@@ -154,6 +192,9 @@ class Comic {
       'likeCount': likeCount,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
+      'titleKeywords': titleKeywords.isNotEmpty 
+          ? titleKeywords 
+          : _generateTitleKeywords(title, genres: genres, tags: tags),
     };
   }
 
@@ -178,6 +219,7 @@ class Comic {
     int? likeCount,
     DateTime? createdAt,
     DateTime? updatedAt,
+    List<String>? titleKeywords,
   }) {
     return Comic(
       id: id ?? this.id,
@@ -199,6 +241,7 @@ class Comic {
       likeCount: likeCount ?? this.likeCount,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      titleKeywords: titleKeywords ?? this.titleKeywords,
     );
   }
 
@@ -224,6 +267,7 @@ class Comic {
       likeCount: 0,
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
+      titleKeywords: [],
     );
   }
 }

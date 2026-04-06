@@ -7,6 +7,7 @@ import '../../../core/controllers/auth_controller.dart';
 import '../../../core/controllers/recharge_controller.dart';
 import '../../../core/services/library_service.dart';
 import '../../../core/services/unlock_service.dart';
+import '../../../core/services/history_service.dart';
 import 'chapter_reader_screen.dart';
 
 /// Comic Detail Screen for User App
@@ -27,6 +28,7 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final LibraryService _libraryService = LibraryService();
   final UnlockService _unlockService = UnlockService();
+  final HistoryService _historyService = HistoryService();
 
   // Track unlocked chapter IDs
   Set<String> _unlockedChapterIds = {};
@@ -37,8 +39,21 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
   void initState() {
     super.initState();
     _incrementViewCount();
+    _saveReadingHistory();
     // _loadUnlockedChapters();
     _loadFavoriteStatus();
+  }
+
+  Future<void> _saveReadingHistory() async {
+    final authController = context.read<AuthController>();
+    final userId = authController.user?.uid;
+    
+    if (userId != null) {
+      await _historyService.saveReadingHistory(
+        comic: widget.comic,
+        userId: userId,
+      );
+    }
   }
 
   // Future<void> _loadUnlockedChapters() async {

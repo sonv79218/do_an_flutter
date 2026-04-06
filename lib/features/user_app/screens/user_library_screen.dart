@@ -197,13 +197,80 @@ class _UserLibraryScreenState extends State<UserLibraryScreen>
       padding: const EdgeInsets.all(8),
       itemCount: items.length,
       itemBuilder: (context, index) {
-        return _LibraryComicCard(
-          userId: userId,
-          libraryItem: items[index],
-          libraryService: _libraryService,
+        final item = items[index];
+        return Dismissible(
+          key: ValueKey(item.comicId),
+          direction: DismissDirection.endToStart,
+          confirmDismiss: (direction) => _showDeleteConfirmation(context),
+          onDismissed: (direction) {
+            _deleteLibraryItem(userId, item.comicId);
+          },
+          background: Container(
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: 20),
+            margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+            decoration: BoxDecoration(
+              color: Colors.red,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.delete,
+              color: Colors.white,
+            ),
+          ),
+          child: _LibraryComicCard(
+            userId: userId,
+            libraryItem: item,
+            libraryService: _libraryService,
+          ),
         );
       },
     );
+  }
+
+  Future<bool> _showDeleteConfirmation(BuildContext context) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xóa truyện?'),
+        content: const Text('Bạn có chắc muốn xóa truyện này khỏi thư viện không?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Hủy'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _deleteLibraryItem(String userId, String comicId) async {
+    try {
+      await _libraryService.removeFromLibrary(
+        userId: userId,
+        comicId: comicId,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã xóa khỏi thư viện')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 }
 

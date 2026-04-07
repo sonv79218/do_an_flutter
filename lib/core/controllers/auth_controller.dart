@@ -1,8 +1,43 @@
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
+
+/// Save FCM token to Firestore for a user
+/// Uses merge: true to avoid overwriting other fields
+Future<void> saveFcmToken(String userId) async {
+  try {
+    final token = await FirebaseMessaging.instance.getToken();
+    if (token == null) {
+      print('[FCM] No token available');
+      return;
+    }
+
+    await FirebaseFirestore.instance
+        .collection('users')
+        .doc(userId)
+        .set({'fcmToken': token}, SetOptions(merge: true));
+
+    print('[FCM] Token saved for user: $userId');
+  } catch (e) {
+    print('[FCM] Error saving token: $e');
+  }
+}
+
+/// Listen for FCM token refresh and update Firestore
+/// Call this once when app starts
+void listenForFcmTokenRefresh(String userId) {
+  FirebaseMessaging.instance.onTokenRefresh.listen((newToken) async {
+    print('[FCM] Token refreshed');
+    await FirebaseFirestore.instance
+        .collection('users')
+        .doc(userId)
+        .set({'fcmToken': newToken}, SetOptions(merge: true));
+    print('[FCM] Refreshed token saved for user: $userId');
+  });
+}
 
 /// Authentication Controller
 /// 
@@ -94,6 +129,11 @@ class AuthController extends ChangeNotifier {
       _errorMessage = null;
       _isInitialized = true;
       notifyListeners();
+
+      // Save FCM token to Firestore
+      await saveFcmToken(firebaseUser.uid);
+      // Listen for token refresh
+      listenForFcmTokenRefresh(firebaseUser.uid);
     } catch (e) {
       // Clean error message
       final errorMsg = e.toString();

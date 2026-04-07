@@ -28,10 +28,6 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  // =========================================================================
-  // STATE
-  // =========================================================================
-
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   
@@ -58,10 +54,6 @@ class _SearchScreenState extends State<SearchScreen> {
   
   /// Whether to show initial state (popular comics)
   bool _showInitialState = true;
-
-  // =========================================================================
-  // LIFECYCLE
-  // =========================================================================
 
   @override
   void initState() {
@@ -444,7 +436,7 @@ class _SearchScreenState extends State<SearchScreen> {
     //     builder: (_) => ComicDetailScreen(comicId: comic.id),
     //   ),
     // );
-    
+
     // For now, just show a snackbar
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

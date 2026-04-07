@@ -1041,7 +1041,6 @@ class _ComicListScreenState extends State<ComicListScreen> {
 
   void _showSearchDialog() {
     final controller = TextEditingController(text: _searchQuery);
-
     showDialog(
       context: context,
       builder: (context) {

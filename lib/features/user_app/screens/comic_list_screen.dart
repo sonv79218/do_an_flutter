@@ -23,6 +23,11 @@ class _ComicListScreenState extends State<ComicListScreen> {
   final RecommendationService _recommendationService = RecommendationService();
   final HistoryService _historyService = HistoryService();
 
+  // Scroll controllers for lazy loading
+  final ScrollController _hotScrollController = ScrollController();
+  final ScrollController _freeScrollController = ScrollController();
+  final ScrollController _allComicsScrollController = ScrollController();
+
   String _searchQuery = '';
   String? _selectedGenre;
   Set<String> _availableGenres = {};
@@ -54,6 +59,52 @@ class _ComicListScreenState extends State<ComicListScreen> {
     _loadHotComics();
     _loadFreeComics();
     _loadAllComics();
+
+    // Setup scroll listeners for lazy loading
+    _hotScrollController.addListener(_onHotScroll);
+    _freeScrollController.addListener(_onFreeScroll);
+    _allComicsScrollController.addListener(_onAllComicsScroll);
+  }
+
+  @override
+  void dispose() {
+    _hotScrollController.removeListener(_onHotScroll);
+    _freeScrollController.removeListener(_onFreeScroll);
+    _allComicsScrollController.removeListener(_onAllComicsScroll);
+    _hotScrollController.dispose();
+    _freeScrollController.dispose();
+    _allComicsScrollController.dispose();
+    super.dispose();
+  }
+
+  // ==================== SCROLL LISTENERS ====================
+
+  void _onHotScroll() {
+    if (_isLoadingHotComics) return;
+    if (_isNearEnd(_hotScrollController, threshold: 0.8)) {
+      _loadHotComics();
+    }
+  }
+
+  void _onFreeScroll() {
+    if (_isLoadingFreeComics) return;
+    if (_isNearEnd(_freeScrollController, threshold: 0.8)) {
+      _loadFreeComics();
+    }
+  }
+
+  void _onAllComicsScroll() {
+    if (_isLoadingAllComics) return;
+    if (_isNearEnd(_allComicsScrollController, threshold: 0.8)) {
+      _loadAllComics();
+    }
+  }
+
+  bool _isNearEnd(ScrollController controller, {double threshold = 0.8}) {
+    if (!controller.hasClients) return false;
+    final maxScroll = controller.position.maxScrollExtent;
+    final currentScroll = controller.position.pixels;
+    return currentScroll / maxScroll > threshold;
   }
 
   Future<void> _loadAllComics() async {
@@ -458,6 +509,7 @@ class _ComicListScreenState extends State<ComicListScreen> {
     print('[ComicListScreen] Displaying ${_hotComics.length} hot comics');
 
     return ListView.builder(
+      controller: _hotScrollController,
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       itemCount: _hotComics.length,
@@ -566,6 +618,7 @@ class _ComicListScreenState extends State<ComicListScreen> {
     print('[ComicListScreen] Displaying ${_freeComics.length} free comics');
 
     return ListView.builder(
+      controller: _freeScrollController,
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       itemCount: _freeComics.length,
@@ -638,6 +691,7 @@ class _ComicListScreenState extends State<ComicListScreen> {
 
   Widget _buildComicGridFromList(List<Comic> comics) {
     return GridView.builder(
+      controller: _allComicsScrollController,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/services/comic_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../data/models/comic.dart';
+import 'package:my_app/core/services/backend_service.dart';
 
 /// Screen for admins to manage story approvals
 /// Shows all pending stories with approve/reject actions
@@ -232,6 +233,12 @@ class _ManageStoriesScreenState extends State<ManageStoriesScreen> {
 
         // Send notification to author
         await _notificationService.createApprovalNotification(
+          authorId: comic.authorId,
+          comicTitle: comic.title,
+          comicId: comic.id,
+        );
+        // thông báo cho tác giả đã duyệt truyện thành công
+        await BackendService().sendApproveStoryNotification(
           authorId: comic.authorId,
           comicTitle: comic.title,
           comicId: comic.id,

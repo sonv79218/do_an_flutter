@@ -723,6 +723,7 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
         userId: userId,
         comicId: widget.comic.id,
         isFavorite: newFavoriteStatus,
+        comicGenres: widget.comic.genres,
       );
 
       if (!mounted) return;

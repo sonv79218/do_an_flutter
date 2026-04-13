@@ -93,8 +93,11 @@ class AdminDashboardScreen extends StatelessWidget {
             ElevatedButton(
               onPressed: () async {
                 try {
-                  await seedChapter();
-
+                  // await seedChapter();
+                  // await seedMockComics();
+                  // await seedMockChapters("comic_mock_jujutsu");
+                  // await seedMockComicsWithChapters();
+                  await seedAll();
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Seed data thành công ✅')),
                   );
@@ -106,8 +109,6 @@ class AdminDashboardScreen extends StatelessWidget {
               },
               child: const Text("Seed Chapter"),
             ),
-            const SizedBox(height: 12),
-
             _buildQuickActionCard(
               context,
               icon: Icons.add_circle_outline,

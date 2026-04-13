@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../core/controllers/auth_controller.dart';
 import '../../../core/models/user_model.dart';
 import '../../auth/screens/login_screen.dart';
-import '../screens/user_home_screen.dart';
+import 'user_onboarding_wrapper.dart';
 
 /// Auth Wrapper for USER APP
 /// Only allows users with role = "user"
@@ -31,14 +31,14 @@ class UserAuthWrapper extends StatelessWidget {
 
         // 3. User authenticated → Check role
         
-        // ⚠️ SECURITY CHECK: Only allow role = "user" in User App
+        // SECURITY CHECK: Only allow role = "user" in User App
         if (authController.userRole != UserRole.author && authController.userRole != UserRole.user) {
           // User has admin or other role → Deny access
           return _buildAccessDeniedScreen(context, authController);
         }
 
-        // 4. User is valid → Show home
-        return const UserHomeScreen();
+        // 4. User is valid → Show onboarding wrapper (checks genre selection)
+        return const UserOnboardingWrapper();
       },
     );
   }

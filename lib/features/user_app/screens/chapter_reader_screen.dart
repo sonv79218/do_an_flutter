@@ -86,6 +86,7 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
         totalChapters: widget.comic.totalChapters,
         currentPage: currentPage,
         chapterTotalPages: totalPages,
+        comicGenres: widget.comic.genres,
       );
       
       print('Reading progress updated: Chapter ${widget.chapter.number}, page ${currentPage + 1}/$totalPages');

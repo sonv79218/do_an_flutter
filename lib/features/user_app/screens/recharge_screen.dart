@@ -7,6 +7,8 @@ import 'package:my_app/core/models/coin_package.dart';
 import 'package:my_app/core/services/payment_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:my_app/core/services/payment_service.dart';
+import 'package:my_app/momo.dart';
+import 'package:my_app/core/services/backend_service.dart';
 /// Payment method enum
 enum PaymentMethod {
   momo,
@@ -123,6 +125,10 @@ class RechargeScreen extends StatelessWidget {
                   'Số xu hiện tại: ',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
+                // ElevatedButton(onPressed: () {
+                //   openMoMo();
+                // }, child: Text("open momo")),
+                const SizedBox(height: 12),
                 Text(
                   '${controller.currentCoins}',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -506,11 +512,12 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
 
       // Real payment methods - open external URL
       String? payUrl;
+      String? deepLink;
 
       switch (_selectedMethod) {
       /// MOMO
         case PaymentMethod.momo:
-          payUrl = await _paymentService.createMoMoPayment(package.id);
+          deepLink = await _paymentService.createMoMoPayment(package.id);
           break;
 
       /// ZALOPAY
@@ -524,7 +531,8 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
           return;
       }
 
-      _openPaymentUrl(payUrl);
+      openMoMo(deepLink!);
+      // _openPaymentUrl(payUrl);
 
       if (mounted) {
         Navigator.pop(context);
@@ -612,6 +620,11 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
           ),
         );
       }
+      await BackendService().sendCoinSuccessNotification(
+        userId: userId,
+        coinsAdded: package.coins,
+      );
+
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

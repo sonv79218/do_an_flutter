@@ -6,6 +6,7 @@ import '../../../core/controllers/auth_controller.dart';
 import '../../../core/controllers/recharge_controller.dart';
 import '../../../services/cloudinary_service.dart';
 import 'package:my_app/features/user_app/screens/topup_history_screen.dart';
+import 'genre_selection_screen.dart';
 import 'recharge_screen.dart';
 
 /// User Profile Screen
@@ -169,6 +170,23 @@ class UserProfileScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               _showChangePasswordDialog(context, authController);
+            },
+          ),
+
+          const Divider(),
+          _buildSectionTitle(context, 'Sở thích'),
+          ListTile(
+            leading: const Icon(Icons.favorite_outline),
+            title: const Text('Chỉnh sửa sở thích'),
+            subtitle: const Text('Thay đổi thể loại yêu thích'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const GenreSelectionScreen(isEditing: true),
+                ),
+              );
             },
           ),
 

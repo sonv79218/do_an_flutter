@@ -100,6 +100,7 @@ class PaymentService {
           'Authorization': 'Bearer $token',
         },
         body: json.encode({
+          "provider": "momo",
           'packageId': packageId,
         }),
       );
@@ -111,12 +112,13 @@ class PaymentService {
 
         final data = json.decode(response.body);
         final payUrl = data['data']?['deeplink'] ?? data['data']?['payUrl'];
+        final deeplink = data['data']?['deeplink'];
 
-        if (payUrl == null) {
-          throw Exception("MoMo payUrl missing: $data");
+        if (deeplink == null) {
+          throw Exception("MoMo deeplink missing: $data");
         }
 
-        return payUrl as String;
+        return deeplink as String;
       } else if (response.statusCode == 401) {
         throw Exception('Unauthorized. Please login again.');
       } else {

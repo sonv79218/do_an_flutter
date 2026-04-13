@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'backend_service.dart';
 import 'notification_service.dart';
 
 /// Service for handling chapter unlock/purchase operations
@@ -110,7 +111,20 @@ class UnlockService {
         // 6. Create purchase notification after successful unlock
         if (result == true) {
           final notificationService = NotificationService();
+          // showLocalNotification(
+          //   "Mua chương thành công",
+          //   "Bạn đã mở khóa chương $chapterNumber",
+          // );
           await notificationService.createPurchaseNotification(
+            userId: userId,
+            comicTitle: comicTitle,
+            chapterNumber: chapterNumber,
+            coinsSpent: coinCost,
+            comicId: comicId,
+            chapterId: chapterId,
+          );
+
+          await BackendService().sendPurchaseNotification(
             userId: userId,
             comicTitle: comicTitle,
             chapterNumber: chapterNumber,

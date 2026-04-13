@@ -1,10 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../data/models/library_item.dart';
+import 'genre_preference_service.dart';
 
 /// Library Service for User App
 /// Manages user's library: reading progress, favorites, and history
 class LibraryService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final GenrePreferenceService _genrePreferenceService = GenrePreferenceService();
 
   /// Get library collection reference for a user
   CollectionReference _getLibraryCollection(String userId) {
@@ -13,6 +15,7 @@ class LibraryService {
 
   /// Update reading progress when user opens a chapter
   /// Creates or updates library document with global progress calculation
+  /// Also tracks reading for genre preferences (with 5-minute cooldown)
   /// 
   /// Global progress = (sum of pages of previous chapters + currentPage) / total pages of entire comic
   Future<void> updateReadingProgress({
@@ -23,6 +26,7 @@ class LibraryService {
     required int totalChapters,
     required int currentPage, // Current page in the chapter (0-indexed)
     required int chapterTotalPages, // Total pages in the current chapter
+    List<String>? comicGenres, // Optional: for genre preference tracking
   }) async {
     try {
       final libraryRef = _getLibraryCollection(userId).doc(comicId);
@@ -61,6 +65,15 @@ class LibraryService {
         'currentPage': currentPage,
         'chapterTotalPages': chapterTotalPages,
       }, SetOptions(merge: true));
+
+      // Track reading for genre preferences (if genres provided)
+      if (comicGenres != null && comicGenres.isNotEmpty) {
+        await _genrePreferenceService.trackReading(
+          userId: userId,
+          comicId: comicId,
+          comicGenres: comicGenres,
+        );
+      }
 
       print('Library updated for comic: $comicId, chapter: $chapterNumber, page: $currentPage/$chapterTotalPages, global progress: ${(globalProgress * 100).toStringAsFixed(1)}%');
     } catch (e) {
@@ -154,20 +167,37 @@ class LibraryService {
   }
 
   /// Toggle favorite status for a comic
+  /// Also updates genreStats and recomputes favoriteGenres
   Future<void> toggleFavorite({
     required String userId,
     required String comicId,
     required bool isFavorite,
+    List<String>? comicGenres,
   }) async {
     try {
       final libraryRef = _getLibraryCollection(userId).doc(comicId);
       final now = DateTime.now();
 
-      await libraryRef.set({
-        'comicId': comicId,
-        'isFavorite': isFavorite,
-        'updatedAt': Timestamp.fromDate(now),
-      }, SetOptions(merge: true));
+      if (isFavorite) {
+        // Save comic to library
+        await libraryRef.set({
+          'comicId': comicId,
+          'isFavorite': true,
+          'updatedAt': Timestamp.fromDate(now),
+        }, SetOptions(merge: true));
+      } else {
+        // Delete from library when unfavoriting
+        await libraryRef.delete();
+      }
+
+      // Update genre preferences if comic genres are provided
+      if (comicGenres != null && comicGenres.isNotEmpty) {
+        await _genrePreferenceService.updateGenreStatsForFavorite(
+          userId: userId,
+          comicGenres: comicGenres,
+          isFavorite: isFavorite,
+        );
+      }
 
       print('Favorite toggled for comic: $comicId to: $isFavorite');
     } catch (e) {

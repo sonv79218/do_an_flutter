@@ -66,7 +66,7 @@ class RecommendationService {
       final favoriteGenres = results[2] as List<String>;
       final readComicIds = results[3] as List<String>;
 
-      print('[RecommendationService] - Reading history genres: ${readingHistory.length}');
+      print('[RecommendationService] - Reading history : ${readingHistory.length}');
       print('[RecommendationService] - Search keywords: ${searchKeywords.length}');
       print('[RecommendationService] - Favorite genres: ${favoriteGenres.length}');
       print('[RecommendationService] - Already read comics: ${readComicIds.length}');

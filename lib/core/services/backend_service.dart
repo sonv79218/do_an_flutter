@@ -84,4 +84,31 @@ class BackendService {
       }),
     );
   }
+
+  Future<Map<String, dynamic>> unlockChapter({
+    required Map<String, dynamic> body,
+    required String token,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse('http://10.0.2.2:3000/api/unlockchapter'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode(body),
+      );
+
+      final data = jsonDecode(response.body);
+
+      if (response.statusCode == 200) {
+        return data;
+      } else {
+        throw Exception(data['error'] ?? 'Server error');
+      }
+    } catch (e) {
+      throw Exception('Lỗi kết nối backend: $e');
+    }
+  }
+
 }

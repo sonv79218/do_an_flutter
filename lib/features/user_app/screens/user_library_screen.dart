@@ -9,7 +9,7 @@ import '../../../data/models/chapter.dart';
 import 'chapter_reader_screen.dart';
 
 /// User Library Screen
-/// Shows reading history, favorites, and currently reading
+/// Shows currently reading, favorites, and completed comics
 class UserLibraryScreen extends StatefulWidget {
   const UserLibraryScreen({super.key});
 
@@ -60,7 +60,7 @@ class _UserLibraryScreenState extends State<UserLibraryScreen>
           tabs: const [
             Tab(text: 'Đang đọc'),
             Tab(text: 'Yêu thích'),
-            Tab(text: 'Lịch sử'),
+            Tab(text: 'Đã hoàn thành'),
           ],
         ),
       ),
@@ -69,7 +69,7 @@ class _UserLibraryScreenState extends State<UserLibraryScreen>
         children: [
           _buildCurrentlyReading(userId),
           _buildFavorites(userId),
-          _buildHistory(userId),
+          _buildCompleted(userId),
         ],
       ),
     );
@@ -135,10 +135,10 @@ class _UserLibraryScreenState extends State<UserLibraryScreen>
     );
   }
 
-  /// Build History tab
-  Widget _buildHistory(String userId) {
+  /// Build Completed tab
+  Widget _buildCompleted(String userId) {
     return StreamBuilder<List<LibraryItem>>(
-      stream: _libraryService.getReadingHistory(userId),
+      stream: _libraryService.getCompleted(userId),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -154,9 +154,9 @@ class _UserLibraryScreenState extends State<UserLibraryScreen>
 
         if (items.isEmpty) {
           return _buildEmptyState(
-            icon: Icons.history,
-            title: 'Chưa có lịch sử đọc',
-            subtitle: 'Lịch sử đọc sẽ được lưu tự động',
+            icon: Icons.check_circle_outline,
+            title: 'Chưa có truyện hoàn thành',
+            subtitle: 'Truyện sẽ xuất hiện khi bạn đọc xong',
           );
         }
 

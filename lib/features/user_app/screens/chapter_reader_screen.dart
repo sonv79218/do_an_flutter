@@ -36,15 +36,65 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
   final UnlockService _unlockService = UnlockService();
   Set<String> _unlockedChapterIds = {};
 
+  // Completion tracking
+  bool _isLastChapter = false;
+  int _maxChapterNumber = 0;
+  bool _hasShownCompletionDialog = false; // Prevent spam
+
   @override
   void initState() {
     super.initState();
     // Set fullscreen mode
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _pageController = PageController();
-    // Load unlocked chapters and update reading progress
+    // Load unlocked chapters, update reading progress, and check if last chapter
     _loadUnlockedChapters();
     _updateReadingProgress();
+    _checkIfLastChapter();
+  }
+
+  /// Check if current chapter is the last chapter
+  Future<void> _checkIfLastChapter() async {
+    try {
+      // Query to get the maximum chapter number
+      final snapshot = await _firestore
+          .collection('comics')
+          .doc(widget.comic.id)
+          .collection('chapters')
+          .where('approvalStatus', isEqualTo: 'approved')
+          .orderBy('number', descending: true)
+          .limit(1)
+          .get();
+
+      if (snapshot.docs.isNotEmpty && mounted) {
+        final maxChapterData = snapshot.docs.first.data();
+        final maxChapter = maxChapterData['number'] as int? ?? 0;
+
+        setState(() {
+          _maxChapterNumber = maxChapter;
+          _isLastChapter = widget.chapter.number >= maxChapter;
+        });
+      }
+    } catch (e) {
+      print('[ChapterReaderScreen] Error checking last chapter: $e');
+      // Fallback: use comic.totalChapters if available
+      if (mounted) {
+        setState(() {
+          _maxChapterNumber = widget.comic.totalChapters;
+          _isLastChapter = widget.chapter.number >= widget.comic.totalChapters;
+        });
+      }
+    }
+  }
+
+  /// Check if current page is the last page of current chapter
+  bool get _isLastPage {
+    return _currentPage >= widget.chapter.imageUrls.length - 1;
+  }
+
+  /// Check if user has completed the comic (last page of last chapter)
+  bool get _isComicCompleted {
+    return _isLastChapter && _isLastPage;
   }
 
   /// Load unlocked chapter IDs for this comic
@@ -360,7 +410,13 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                               // Next Chapter Button
                               Expanded(
                                 child: ElevatedButton.icon(
-                                  onPressed: _isLoadingNextChapter ? null : _goToNextChapter,
+                                  onPressed: _isLoadingNextChapter ? null : () {
+                                    if (_isLastChapter) {
+                                      _handleComicCompletion();
+                                    } else {
+                                      _goToNextChapter();
+                                    }
+                                  },
                                   icon: _isLoadingNextChapter
                                       ? const SizedBox(
                                           width: 20,
@@ -370,14 +426,14 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                                             valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                                           ),
                                         )
-                                      : const Icon(Icons.arrow_forward),
+                                      : Icon(_isLastChapter ? Icons.check_circle : Icons.arrow_forward),
                                   label: Text(
                                     _isLoadingNextChapter
                                         ? 'Đang tải...'
-                                        : 'Chương tiếp theo',
+                                        : (_isLastChapter ? 'Hoàn thành' : 'Chương tiếp theo'),
                                   ),
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.orange,
+                                    backgroundColor: _isLastChapter ? Colors.green : Colors.orange,
                                     foregroundColor: Colors.white,
                                     padding: const EdgeInsets.symmetric(vertical: 12),
                                   ),
@@ -410,6 +466,8 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
 
   void _nextPage() {
     final imageCount = widget.chapter.imageUrls.length;
+
+    // Check if we're on the last page
     if (_currentPage < imageCount - 1) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 300),
@@ -418,8 +476,91 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
       // Save progress when page changes
       _saveCurrentProgress();
     } else {
-      _showNextChapterDialog();
+      // We're on the last page of current chapter
+      if (_isLastChapter) {
+        // This is the last page of the last chapter - Comic completed!
+        _handleComicCompletion();
+      } else {
+        // Not the last chapter - show dialog to go to next chapter
+        _showNextChapterDialog();
+      }
     }
+  }
+
+  /// Handle comic completion (finished last page of last chapter)
+  void _handleComicCompletion() {
+    // Prevent spam - only show once
+    if (_hasShownCompletionDialog) return;
+
+    _hasShownCompletionDialog = true;
+
+    // Save final progress
+    _saveCurrentProgress();
+
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent dismissing by tapping outside
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.celebration,
+              size: 64,
+              color: Colors.amber,
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Chúc mừng!',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Bạn đã hoàn thành toàn bộ truyện',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 16),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '"${widget.comic.title}"',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[600],
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              // Stay on current page
+            },
+            child: const Text('Ở lại đây'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              // Navigate back to library/comic detail
+              Navigator.pop(context); // Go back to comic detail
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Quay về thư viện'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _goToFirstPage() {
@@ -478,6 +619,8 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
   }
 
   void _showNextChapterDialog() {
+    // This dialog should only be shown when there's a next chapter
+    // It's called from _nextPage() when not on last chapter
     showDialog(
       context: context,
       builder: (context) {
@@ -487,7 +630,7 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Đóng'),
+              child: const Text('Ở lại'),
             ),
             ElevatedButton(
               onPressed: () {
@@ -654,6 +797,7 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                 Navigator.pop(dialogContext);
                 // Navigate to recharge screen
                 // TODO: Navigate to recharge
+
               },
               child: const Text('Nạp xu'),
             ),
@@ -667,7 +811,7 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     try {
       final success = await _unlockService.unlockChapter(
         chapterId: chapter.id,
-        coinCost: chapter.coin,
+        // coinCost: chapter.coin,
         comicId: widget.comic.id,
         comicTitle: widget.comic.title,
         chapterNumber: chapter.number,

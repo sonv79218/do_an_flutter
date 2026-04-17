@@ -248,6 +248,20 @@ class LibraryService {
     });
   }
 
+  /// Get completed comics (progress >= 1.0)
+  /// Ordered by lastReadAt descending
+  Stream<List<LibraryItem>> getCompleted(String userId) {
+    return _getLibraryCollection(userId)
+        .orderBy('lastReadAt', descending: true)
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs
+          .map((doc) => LibraryItem.fromFirestore(doc))
+          .where((item) => item.progress >= 1.0)
+          .toList();
+    });
+  }
+
   /// Get single library item
   Future<LibraryItem?> getLibraryItem(String userId, String comicId) async {
     try {

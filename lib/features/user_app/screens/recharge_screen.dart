@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -15,7 +18,8 @@ enum PaymentMethod {
   zalopay,
   test,
 }
-
+const String _baseUrl = 'http://10.0.2.2:3000/api';
+final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 /// Extension for PaymentMethod display properties
 extension PaymentMethodExtension on PaymentMethod {
   String get displayName {
@@ -136,6 +140,10 @@ class RechargeScreen extends StatelessWidget {
                     color: Theme.of(context).primaryColor,
                   ),
                 ),
+                ElevatedButton(
+                  onPressed:  () => mockMoMoFullCallback(context),
+                  child: const Text("Test MoMo Success"),
+                ),
               ],
             ),
           ),
@@ -144,6 +152,44 @@ class RechargeScreen extends StatelessWidget {
     );
   }
 
+  _getToken() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw Exception('User not logged in');
+    }
+    final idToken = await user.getIdToken();
+    return idToken;
+  }
+
+
+  Future<void> mockMoMoFullCallback(BuildContext context) async {
+    final token = await _getToken();
+
+    final response = await http.post(
+      Uri.parse('$_baseUrl/payments/momo/callback'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: json.encode({
+        "partnerCode": "MOMO",
+        "orderId": "pay_mo1ad4yz_0adcd829",
+        "requestId": "momo_mo1ad5ol_58b71d2b",
+        "amount": 10000,
+        "orderInfo": "Purchase 100 coins",
+        "orderType": "momo_wallet",
+        "transId": 'pay_mo1ad4yz_0adcd829',
+        "resultCode": 0,
+        "message": "Successful",
+        "payType": "qr",
+        "responseTime": 1776329996018,
+        "extraData": "eyJ0cmFuc2FjdGlvbklkIjoicGF5X21vMTkwam8zX2JlMWUxZTM5In0=",
+        "signature": "YOUR_GENERATED_SIGNATURE"
+      }),
+    );
+
+    print(response.body);
+  }
   /// Build selectable package cards list
   Widget _buildPackageList(BuildContext context) {
     final paymentService = PaymentService();
@@ -485,6 +531,8 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
     );
   }
 
+
+
   Future<void> _openPaymentUrl(String url) async {
     final uri = Uri.parse(url);
 
@@ -603,6 +651,24 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
           'status': 'SUCCESS',
         },
       );
+
+      final userDoc = _firestore.collection('users').doc(userId);
+      final userSnapshot = await userDoc.get();
+      final currentCoins = userSnapshot.data()?['coins'] ?? 0;
+      // Step 3.1: Write coin log (DEPOSIT)
+      final logRef = FirebaseFirestore.instance
+          .collection('coin_logs')
+          .doc();
+
+      await logRef.set({
+        'uid': userId,
+        'type': 'deposit',
+        'coins': package.coins,
+        'refId': txnId,
+        'description': 'Nạp ${package.coins} xu (TEST)',
+        'balanceAfter': currentCoins + package.coins, // optional nếu chưa sync realtime
+        'createdAt': FieldValue.serverTimestamp(),
+      });
       // Step 4: Update local state via RechargeController
       final rechargeController = context.read<RechargeController>();
       rechargeController.syncCoinsFromFirestore();

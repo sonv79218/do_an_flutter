@@ -5,7 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/controllers/auth_controller.dart';
 import '../../../core/controllers/recharge_controller.dart';
 import '../../../services/cloudinary_service.dart';
-import 'package:my_app/features/user_app/screens/topup_history_screen.dart';
+import 'coin_history_screen.dart';
 import 'genre_selection_screen.dart';
 import 'recharge_screen.dart';
 
@@ -146,12 +146,14 @@ class UserProfileScreen extends StatelessWidget {
 
           ListTile(
             leading: const Icon(Icons.history),
-            title: const Text('Lịch sử nạp xu'),
+            title: const Text('Lịch sử xu'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const TopUpHistoryScreen()),
+                MaterialPageRoute(
+                  builder: (context) => const CoinHistoryScreen(),
+                ),
               );
             },
           ),

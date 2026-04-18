@@ -26,7 +26,7 @@ class LibraryService {
     required int totalChapters,
     required int currentPage, // Current page in the chapter (0-indexed)
     required int chapterTotalPages, // Total pages in the current chapter
-    List<String>? comicGenres, // Optional: for genre preference tracking
+    List<String>? comicGenres, required bool isCompleted, // Optional: for genre preference tracking
   }) async {
     try {
       final libraryRef = _getLibraryCollection(userId).doc(comicId);
@@ -197,6 +197,7 @@ class LibraryService {
           comicGenres: comicGenres,
           isFavorite: isFavorite,
         );
+        await _genrePreferenceService.recalculatePreferences(userId);
       }
 
       print('Favorite toggled for comic: $comicId to: $isFavorite');

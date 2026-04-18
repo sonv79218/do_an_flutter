@@ -10,6 +10,35 @@ const Duration readingCooldown = Duration(minutes: 5);
 class GenrePreferenceService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  // ==================== UTILITY FUNCTIONS ====================
+
+  /// Generate all unique pairs (nC2) from a list of genres
+  /// Each pair is sorted alphabetically and formatted as "genre1_genre2"
+  /// Duplicates are removed using Set
+  ///
+  /// Example:
+  /// Input: ["drama", "comedy", "adventure"]
+  /// Output: ["adventure_comedy", "adventure_drama", "comedy_drama"]
+  static List<String> generateGenrePairs(List<String> genres) {
+    if (genres.length < 2) {
+      return [];
+    }
+
+    // Remove duplicates and sort each pair alphabetically
+    final uniqueGenres = genres.toSet().toList();
+    final Set<String> pairs = <String>{};
+
+    for (int i = 0; i < uniqueGenres.length; i++) {
+      for (int j = i + 1; j < uniqueGenres.length; j++) {
+        // Create sorted pair to ensure consistency
+        final pair = [uniqueGenres[i], uniqueGenres[j]]..sort();
+        pairs.add('${pair[0]}_${pair[1]}');
+      }
+    }
+
+    return pairs.toList()..sort();
+  }
+
   // ==================== MANUAL GENRES ====================
 
   /// Save user's manually selected genres with DIFF logic
@@ -191,7 +220,6 @@ class GenrePreferenceService {
           'genreStats.$genre': FieldValue.increment(readingGenreIncrement),
         });
       }
-
       await batch.commit();
       print('[GenrePreference] Updated genreStats for reading');
     } catch (e) {
@@ -290,6 +318,44 @@ class GenrePreferenceService {
     }
   }
 
+  /// Save favoriteGenres AND genrePairs in a single Firestore operation
+  /// This ensures both fields are updated atomically
+  ///
+  /// Usage:
+  /// await saveFavoriteGenresWithPairs(userId, selectedGenres);
+  Future<void> saveFavoriteGenresWithPairs(String userId, List<String> genres) async {
+    if (userId.isEmpty) {
+      throw Exception('User ID is empty');
+    }
+
+    try {
+      // Clean input: remove duplicates and null/empty values
+      final cleanedGenres = genres
+          .where((g) => g != null && g.trim().isNotEmpty)
+          .map((g) => g!.trim())
+          .toSet()
+          .toList();
+
+      // Generate genre pairs from cleaned genres
+      final genrePairs = generateGenrePairs(cleanedGenres);
+
+      // Save both fields in ONE Firestore call using SetOptions(merge: true)
+      await _firestore.collection('users').doc(userId).set({
+        'favoriteGenres': cleanedGenres,
+        'genrePairs': genrePairs,
+        'favoriteGenresUpdatedAt': FieldValue.serverTimestamp(),
+        'genrePairsUpdatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      print('[GenrePreference] Saved favoriteGenres and genrePairs for user $userId');
+      print('[GenrePreference] favoriteGenres: $cleanedGenres');
+      print('[GenrePreference] genrePairs: $genrePairs');
+    } catch (e) {
+      print('[GenrePreference] Error saving favoriteGenres with genrePairs: $e');
+      rethrow;
+    }
+  }
+
   /// Get favoriteGenres for a user
   Future<List<String>> getFavoriteGenres(String userId) async {
     if (userId.isEmpty) return [];
@@ -310,6 +376,30 @@ class GenrePreferenceService {
       return [];
     } catch (e) {
       print('[GenrePreference] Error getting favoriteGenres: $e');
+      return [];
+    }
+  }
+
+  /// Get genrePairs for a user
+  Future<List<String>> getGenrePairs(String userId) async {
+    if (userId.isEmpty) return [];
+
+    try {
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+
+      if (!userDoc.exists) {
+        return [];
+      }
+
+      final genrePairs = userDoc.data()?['genrePairs'];
+
+      if (genrePairs is List) {
+        return genrePairs.cast<String>();
+      }
+
+      return [];
+    } catch (e) {
+      print('[GenrePreference] Error getting genrePairs: $e');
       return [];
     }
   }
@@ -352,7 +442,16 @@ class GenrePreferenceService {
       print('[GenrePreference] Step 3 WARNING: Could not save favorites: $e');
       // Continue anyway - data is still saved
     }
-
+    // Step 4: Generate and save genrePairs (non-critical)
+    try{      final genrePairs = generateGenrePairs(favoriteGenres);
+      print('[GenrePreference] Generated genrePairs: $genrePairs');
+      await _firestore.collection('users').doc(userId).set({
+        'genrePairs': genrePairs,
+        'genrePairsUpdatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      print('[GenrePreference] Warning: Could not save genre pairs: $e');
+    }
     print('[GenrePreference] Completed saveManualGenresWithFavorites: $favoriteGenres');
     return favoriteGenres;
   }
@@ -365,10 +464,11 @@ class GenrePreferenceService {
     if (userId.isEmpty) return;
 
     try {
-      // Initialize empty genreStats and favoriteGenres
+      // Initialize empty genreStats, favoriteGenres, and genrePairs
       await _firestore.collection('users').doc(userId).set({
         'manualGenres': <String>[],
         'favoriteGenres': <String>[],
+        'genrePairs': <String>[],
         'genreStats': <String, int>{},
         'onboardingCompletedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
@@ -495,8 +595,41 @@ class GenrePreferenceService {
     // Compute and save favoriteGenres
     final favoriteGenres = await computeFavoriteGenres(userId);
     await saveFavoriteGenres(userId, favoriteGenres);
+    // Step 4: Generate and save genrePairs (non-critical)
+    try{      final genrePairs = generateGenrePairs(favoriteGenres);
+    print('[GenrePreference] Generated genrePairs: $genrePairs');
+    await _firestore.collection('users').doc(userId).set({
+      'genrePairs': genrePairs,
+      'genrePairsUpdatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    } catch (e) {
+      print('[GenrePreference] Warning: Could not save genre pairs: $e');
+    }
 
-    print('[GenrePreference] Tracked reading for comic: $comicId');
+
+
     return true;
+  }
+
+  Future<void> recalculatePreferences(String userId) async {
+    try {
+      // 1. Compute favoriteGenres từ genreStats
+      final favoriteGenres = await computeFavoriteGenres(userId);
+
+      // 2. Generate genrePairs
+      final genrePairs = generateGenrePairs(favoriteGenres);
+
+      // 3. Save ALL trong 1 lần
+      await _firestore.collection('users').doc(userId).set({
+        'favoriteGenres': favoriteGenres,
+        'genrePairs': genrePairs,
+        'favoriteGenresUpdatedAt': FieldValue.serverTimestamp(),
+        'genrePairsUpdatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      print('[GenrePreference] Recalculated preferences');
+    } catch (e) {
+      print('[GenrePreference] Error recalculating preferences: $e');
+    }
   }
 }

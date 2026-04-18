@@ -14,11 +14,13 @@ import '../../../core/services/unlock_service.dart';
 class ChapterReaderScreen extends StatefulWidget {
   final Comic comic;
   final Chapter chapter;
+  final int initialPage;
 
   const ChapterReaderScreen({
     super.key,
     required this.comic,
     required this.chapter,
+    this.initialPage = 0,
   });
 
   @override
@@ -46,11 +48,25 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     super.initState();
     // Set fullscreen mode
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    _pageController = PageController();
-    // Load unlocked chapters, update reading progress, and check if last chapter
+    
+    // Initialize page from parameter (zero-based index)
+    _currentPage = widget.initialPage;
+    _pageController = PageController(initialPage: _currentPage);
+    
+    // Initialize reading progress (load then update timestamp)
+    _initializeProgress();
+    
+    // Load unlocked chapters and check if last chapter
     _loadUnlockedChapters();
-    _updateReadingProgress();
     _checkIfLastChapter();
+  }
+
+  /// Initialize reading progress: load from DB, then update timestamp
+  Future<void> _initializeProgress() async {
+    await _loadReadingProgress();
+    if (mounted) {
+      await _updateReadingProgress();
+    }
   }
 
   /// Check if current chapter is the last chapter
@@ -111,6 +127,39 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     }
   }
 
+  /// Load reading progress from Firestore and restore correct page
+  /// Firestore stores 1-based page numbers, we convert to 0-based index
+  Future<void> _loadReadingProgress() async {
+    try {
+      final authController = context.read<AuthController>();
+      final userId = authController.user?.uid;
+      
+      if (userId == null) return;
+
+      final libraryItem = await _libraryService.getLibraryItem(userId, widget.comic.id);
+      
+      if (libraryItem != null && mounted) {
+        // Check if this is the same chapter we're opening
+        if (libraryItem.lastChapterId == widget.chapter.id) {
+          final totalPages = widget.chapter.imageUrls.length;
+          
+          // Firestore stores 1-based page number, convert to 0-based index
+          final savedPage = libraryItem.currentPage; // This is 1-based (1, 2, 3...)
+          
+          // Convert to 0-based and clamp to valid range
+          final targetPage = (savedPage - 1).clamp(0, totalPages - 1);
+          
+          _currentPage = targetPage;
+          _pageController.jumpToPage(_currentPage);
+          
+          print('[ChapterReaderScreen] Restored page: saved=$savedPage, currentPage=${_currentPage + 1}');
+        }
+      }
+    } catch (e) {
+      print('Error loading reading progress: $e');
+    }
+  }
+
   /// Update reading progress when user opens a chapter
   /// Also updates progress when page changes
   Future<void> _updateReadingProgress() async {
@@ -118,6 +167,7 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
   }
 
   /// Save current reading progress to Firestore
+  /// Stores 1-based page number (human-readable)
   Future<void> _saveCurrentProgress() async {
     try {
       final authController = context.read<AuthController>();
@@ -125,7 +175,8 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
       
       if (userId == null) return;
 
-      final currentPage = _currentPage;
+      // Convert zero-based index to 1-based page number for storage
+      final pageToSave = _currentPage + 1;
       final totalPages = widget.chapter.imageUrls.length;
 
       await _libraryService.updateReadingProgress(
@@ -134,15 +185,112 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
         chapterId: widget.chapter.id,
         chapterNumber: widget.chapter.number,
         totalChapters: widget.comic.totalChapters,
-        currentPage: currentPage,
+        currentPage: pageToSave, // Save 1-based page number
         chapterTotalPages: totalPages,
-        comicGenres: widget.comic.genres,
+        comicGenres: widget.comic.genres, isCompleted: false,
       );
       
-      print('Reading progress updated: Chapter ${widget.chapter.number}, page ${currentPage + 1}/$totalPages');
+      print('Reading progress saved: Chapter ${widget.chapter.number}, page $pageToSave/$totalPages');
     } catch (e) {
       print('Error updating reading progress: $e');
     }
+  }
+
+  /// Mark comic as completed in Firestore
+  Future<void> _markComicAsCompleted() async {
+    try {
+      final authController = context.read<AuthController>();
+      final userId = authController.user?.uid;
+      
+      if (userId == null) return;
+
+      await _libraryService.updateReadingProgress(
+        userId: userId,
+        comicId: widget.comic.id,
+        chapterId: widget.chapter.id,
+        chapterNumber: widget.chapter.number,
+        totalChapters: widget.comic.totalChapters,
+        currentPage: widget.chapter.imageUrls.length, // Last page
+        chapterTotalPages: widget.chapter.imageUrls.length,
+        comicGenres: widget.comic.genres,
+        isCompleted: true, // Mark as completed
+      );
+      
+      print('Comic marked as completed: ${widget.comic.title}');
+    } catch (e) {
+      print('Error marking comic as completed: $e');
+    }
+  }
+
+  /// Handle comic completion - show dialog and mark as completed
+  Future<void> _handleComicCompletion() async {
+    // Prevent spam - only show once
+    if (_hasShownCompletionDialog) return;
+    
+    _hasShownCompletionDialog = true;
+
+    // Mark comic as completed in Firestore
+    await _markComicAsCompleted();
+
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Prevent dismissing by tapping outside
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.celebration, color: Colors.amber, size: 32),
+            SizedBox(width: 8),
+            Text('Chúc mừng!'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Bạn đã đọc xong toàn bộ truyện:',
+              style: TextStyle(fontSize: 16),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              widget.comic.title,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Colors.blue,
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Cảm ơn bạn đã theo dõi truyện đến trang cuối cùng!',
+              style: TextStyle(fontSize: 14, color: Colors.grey),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Ở lại'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(dialogContext); // Close dialog
+              Navigator.pop(context); // Go back to previous screen
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Quay về'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -407,13 +555,17 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              // Next Chapter Button
+                              // Next Chapter / Completion Button
                               Expanded(
                                 child: ElevatedButton.icon(
                                   onPressed: _isLoadingNextChapter ? null : () {
-                                    if (_isLastChapter) {
+                                    if (_isComicCompleted) {
                                       _handleComicCompletion();
+                                    } else if (_isLastChapter && !_isLastPage) {
+                                      // On last chapter but not last page - go to next page
+                                      _nextPage();
                                     } else {
+                                      // Go to next chapter
                                       _goToNextChapter();
                                     }
                                   },
@@ -426,14 +578,14 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                                             valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                                           ),
                                         )
-                                      : Icon(_isLastChapter ? Icons.check_circle : Icons.arrow_forward),
+                                      : Icon(_isComicCompleted ? Icons.celebration : Icons.arrow_forward),
                                   label: Text(
                                     _isLoadingNextChapter
                                         ? 'Đang tải...'
-                                        : (_isLastChapter ? 'Hoàn thành' : 'Chương tiếp theo'),
+                                        : (_isComicCompleted ? 'Hoàn thành truyện' : (_isLastChapter ? 'Trang tiếp' : 'Chương tiếp theo')),
                                   ),
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: _isLastChapter ? Colors.green : Colors.orange,
+                                    backgroundColor: _isComicCompleted ? Colors.purple : (_isLastChapter ? Colors.blue : Colors.orange),
                                     foregroundColor: Colors.white,
                                     padding: const EdgeInsets.symmetric(vertical: 12),
                                   ),
@@ -485,82 +637,6 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
         _showNextChapterDialog();
       }
     }
-  }
-
-  /// Handle comic completion (finished last page of last chapter)
-  void _handleComicCompletion() {
-    // Prevent spam - only show once
-    if (_hasShownCompletionDialog) return;
-
-    _hasShownCompletionDialog = true;
-
-    // Save final progress
-    _saveCurrentProgress();
-
-    showDialog(
-      context: context,
-      barrierDismissible: false, // Prevent dismissing by tapping outside
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.celebration,
-              size: 64,
-              color: Colors.amber,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Chúc mừng!',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Bạn đã hoàn thành toàn bộ truyện',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '"${widget.comic.title}"',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: Colors.grey[600],
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              // Stay on current page
-            },
-            child: const Text('Ở lại đây'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              // Navigate back to library/comic detail
-              Navigator.pop(context); // Go back to comic detail
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.green,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Quay về thư viện'),
-          ),
-        ],
-      ),
-    );
   }
 
   void _goToFirstPage() {

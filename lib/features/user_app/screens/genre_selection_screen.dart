@@ -161,14 +161,7 @@ class _GenreSelectionScreenState extends State<GenreSelectionScreen> {
 
       // Even if skip fails, navigate anyway
       if (!mounted) return;
-
       setState(() => _isSaving = false);
-
-      // Navigator.pushNamedAndRemoveUntil(
-      //   context,
-      //   '/home',
-      //   (route) => false,
-      // );
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const UserHomeScreen()),
             (route) => false,

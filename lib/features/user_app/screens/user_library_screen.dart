@@ -377,12 +377,18 @@ class _LibraryComicCardState extends State<_LibraryComicCard> {
       if (chapterDoc.exists && mounted) {
         final chapter = Chapter.fromFirestore(chapterDoc);
 
+        // Convert 1-based page number to 0-based index with safety bounds
+        final savedPage = widget.libraryItem.currentPage; // 1-based from Firestore
+        final totalPages = chapter.imageUrls.length;
+        final initialPage = (savedPage - 1).clamp(0, totalPages - 1);
+
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (context) => ChapterReaderScreen(
               comic: _comic!,
               chapter: chapter,
+              initialPage: initialPage,
             ),
           ),
         );

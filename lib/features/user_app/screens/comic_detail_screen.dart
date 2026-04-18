@@ -563,14 +563,33 @@ class _ComicDetailScreenState extends State<ComicDetailScreen> {
     }
   }
 
-  /// Open chapter in reader
-  void _openChapter(Chapter chapter) {
+  /// Open chapter in reader with correct page
+  Future<void> _openChapter(Chapter chapter) async {
+    int initialPage = 0;
+    
+    // Load reading progress from Firestore
+    try {
+      final userId = context.read<AuthController>().user?.uid;
+      if (userId != null) {
+        final libraryItem = await _libraryService.getLibraryItem(userId, widget.comic.id);
+        if (libraryItem != null && libraryItem.lastChapterId == chapter.id) {
+          // Convert 1-based page number to 0-based index with safety bounds
+          final savedPage = libraryItem.currentPage;
+          final totalPages = chapter.imageUrls.length;
+          initialPage = (savedPage - 1).clamp(0, totalPages - 1);
+        }
+      }
+    } catch (e) {
+      print('[ComicDetailScreen] Error loading progress: $e');
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => ChapterReaderScreen(
           comic: widget.comic,
           chapter: chapter,
+          initialPage: initialPage,
         ),
       ),
     );

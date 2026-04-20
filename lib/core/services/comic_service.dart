@@ -2,12 +2,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:my_app/data/models/comic.dart';
 import 'package:my_app/features/admin_app/utils/slug_utils.dart';
 import 'package:my_app/core/utils/keyword_utils.dart';
+import 'package:my_app/core/services/comic_notification_service.dart';
 
 /// Service class for Comic CRUD operations
 /// Handles Firestore metadata only
 /// Images are uploaded via Cloudinary (handled in UI layer)
 class ComicService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final ComicNotificationService _notificationService = ComicNotificationService();
 
   static const String _collectionName = 'comics';
 
@@ -82,6 +84,19 @@ class ComicService {
 
       print('[ComicService] Created comic with ID: $comicId');
       print('[ComicService] Title keywords: ${titleKeywords.take(5).join(', ')}...');
+
+      // If comic is approved on creation, send notifications asynchronously
+      if (approvalStatus == ApprovalStatus.approved) {
+        // Fire and forget - don't block comic creation
+        print('comicGenre' + genres.toString());
+        Future.microtask(() {
+          _notificationService.notifyUsersForNewComic(
+            comicId: comicId,
+            comicTitle: title,
+            comicGenres: genres,
+          );
+        });
+      }
 
       return comicId;
     } catch (e) {
@@ -403,6 +418,24 @@ class ComicService {
         'approvalStatus': status.value,
         'updatedAt': Timestamp.now(),
       });
+
+      // If status changed to approved, send notifications
+      if (status == ApprovalStatus.approved) {
+        // Get comic details for notification
+        final comic = await getComicById(comicId);
+        if (comic != null && comic.genres.isNotEmpty) {
+          // Fire and forget - don't block approval
+          Future.microtask(() {
+            _notificationService.notifyUsersForNewComic(
+              comicId: comicId,
+              comicTitle: comic.title,
+              comicGenres: comic.genres,
+            );
+          });
+        }
+      }
+
+      print('[ComicService] Updated approval status for comic $comicId to ${status.value}');
     } catch (e) {
       throw Exception('Failed to update approval status: $e');
     }

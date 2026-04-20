@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/services/comic_service.dart';
 import '../../../core/services/notification_service.dart';
+import 'package:my_app/core/services/comic_notification_service.dart';
 import '../../../data/models/comic.dart';
 import 'package:my_app/core/services/backend_service.dart';
 
@@ -16,6 +17,8 @@ class ManageStoriesScreen extends StatefulWidget {
 class _ManageStoriesScreenState extends State<ManageStoriesScreen> {
   final ComicService _comicService = ComicService();
   final NotificationService _notificationService = NotificationService();
+  final ComicNotificationService _comicNotificationService = ComicNotificationService();
+  bool _isLoading = false;
 
   @override
   Widget build(BuildContext context) {
@@ -225,24 +228,37 @@ class _ManageStoriesScreenState extends State<ManageStoriesScreen> {
 
     if (confirm == true && mounted) {
       try {
-        // Update comic status
+        setState(() => _isLoading = true);
+
+        // Step 1: Update comic approval status
         await _comicService.updateApprovalStatus(
           comic.id,
           ApprovalStatus.approved,
         );
 
-        // Send notification to author
+        // Step 2: Send approval notification to author
         await _notificationService.createApprovalNotification(
           authorId: comic.authorId,
           comicTitle: comic.title,
           comicId: comic.id,
         );
-        // thông báo cho tác giả đã duyệt truyện thành công
+
+        // Step 3: Send backend notification to author (optional, keep if needed)
         await BackendService().sendApproveStoryNotification(
           authorId: comic.authorId,
           comicTitle: comic.title,
           comicId: comic.id,
         );
+
+        // Step 4: Send notification to users who like matching genres
+        // Uses genrePairs to find interested users
+        Future.microtask(() {
+          _comicNotificationService.notifyUsersForNewComic(
+            comicId: comic.id,
+            comicTitle: comic.title,
+            comicGenres: comic.genres,
+          );
+        });
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -260,6 +276,10 @@ class _ManageStoriesScreenState extends State<ManageStoriesScreen> {
               backgroundColor: Colors.red,
             ),
           );
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _isLoading = false);
         }
       }
     }

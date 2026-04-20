@@ -48,20 +48,21 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
   @override
   void initState() {
     super.initState();
+
+    final isComicFree = widget.comic.isFree ?? false;
+
     _numberController = TextEditingController(
       text: widget.chapter?.number.toString() ?? '',
     );
     _titleController = TextEditingController(
       text: widget.chapter?.title ?? '',
     );
-    _coinController = TextEditingController(
-      text: widget.chapter?.coin.toString() ?? '0',
-    );
 
-    if (widget.chapter != null) {
-      _isFree = widget.chapter!.isFree;
-      _existingImageUrls = List.from(widget.chapter!.imageUrls);
-    }
+    _isFree = isComicFree || (widget.chapter?.isFree ?? false);
+
+    _coinController = TextEditingController(
+      text: _isFree ? '0' : (widget.chapter?.coin.toString() ?? '0'),
+    );
   }
 
   @override
@@ -171,16 +172,28 @@ class _ChapterFormScreenState extends State<ChapterFormScreen> {
             const SizedBox(height: 16),
 
             // Is Free Switch
+            // SwitchListTile(
+            //   title: const Text('Miễn phí'),
+            //   subtitle: const Text('Người dùng có thể đọc miễn phí'),
+            //   value: _isFree,
+            //   onChanged: (value) {
+            //     setState(() {
+            //       _isFree = value;
+            //       if (value) {
+            //         _coinController.text = '0';
+            //       }
+            //     });
+            //   },
+            // ),
             SwitchListTile(
               title: const Text('Miễn phí'),
-              subtitle: const Text('Người dùng có thể đọc miễn phí'),
               value: _isFree,
-              onChanged: (value) {
+              onChanged: widget.comic.isFree
+                  ? null // 🔥 disable nếu comic free
+                  : (value) {
                 setState(() {
                   _isFree = value;
-                  if (value) {
-                    _coinController.text = '0';
-                  }
+                  if (value) _coinController.text = '0';
                 });
               },
             ),

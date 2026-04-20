@@ -37,6 +37,11 @@ class ComicListScreenState extends State<ComicListScreen> {
   String? _selectedGenre;
   Set<String> _availableGenres = {};
 
+  // Search state
+  List<Comic> _searchResults = [];
+  bool _isSearching = false;
+  final TextEditingController _searchController = TextEditingController();
+
   // Recommendation state
   List<Comic> _recommendedComics = [];
   bool _isLoadingRecommendations = true;
@@ -88,6 +93,7 @@ class ComicListScreenState extends State<ComicListScreen> {
     _hotScrollController.dispose();
     _freeScrollController.dispose();
     _scrollController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -96,7 +102,8 @@ class ComicListScreenState extends State<ComicListScreen> {
   void _onScrollPosition() {
     if (_isLoadingAllComics || _isLoadingMoreComics) return;
     if (!_hasMoreComics) return;
-    if (_searchQuery.isNotEmpty || _selectedGenre != null) return;
+    if (_searchQuery.isNotEmpty && _searchQuery != ' ') return;
+    if (_selectedGenre != null) return;
 
     // Check if scrolled near bottom (for pagination)
     final maxScroll = _scrollController.position.maxScrollExtent;
@@ -387,20 +394,90 @@ class ComicListScreenState extends State<ComicListScreen> {
     }
   }
 
+  Future<void> _searchComics(String query) async {
+    if (query.trim().isEmpty) {
+      setState(() {
+        _searchResults = [];
+        _isSearching = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _isSearching = true;
+      _searchQuery = query;
+    });
+
+    try {
+      final searchLower = query.toLowerCase();
+      final snapshot = await _firestore
+          .collection('comics')
+          .where('approvalStatus', isEqualTo: 'approved')
+          .get();
+
+      final results = snapshot.docs
+          .map((doc) => Comic.fromFirestore(doc))
+          .where((comic) => comic.title.toLowerCase().contains(searchLower))
+          .toList();
+
+      if (mounted) {
+        setState(() {
+          _searchResults = results;
+          _isSearching = false;
+        });
+      }
+    } catch (e) {
+      print('[ComicListScreen] Error searching comics: $e');
+      if (mounted) {
+        setState(() {
+          _isSearching = false;
+        });
+      }
+    }
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() {
+      _searchQuery = '';
+      _searchResults = [];
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Truyện Tranh'),
+        title: _searchQuery.isEmpty
+            ? const Text('Truyện Tranh')
+            : TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'Tìm kiếm truyện...',
+                  hintStyle: const TextStyle(color: Colors.black87),
+                  border: InputBorder.none,
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.clear, color: Colors.black87),
+                    onPressed: _clearSearch,
+                  ),
+                ),
+                style: const TextStyle(color: Colors.black87, fontSize: 16),
+                autofocus: true,
+                onChanged: (value) => _searchComics(value),
+              ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: _showSearchDialog,
-          ),
-          IconButton(
-            icon: const Icon(Icons.filter_list),
-            onPressed: _showFilterDialog,
-          ),
+          if (_searchQuery.isEmpty) ...[
+            IconButton(
+              icon: const Icon(Icons.search),
+              onPressed: () {
+                setState(() => _searchQuery = ' ');
+              },
+            ),
+            IconButton(
+              icon: const Icon(Icons.filter_list),
+              onPressed: _showFilterDialog,
+            ),
+          ],
         ],
       ),
       body: RefreshIndicator(
@@ -416,6 +493,10 @@ class ComicListScreenState extends State<ComicListScreen> {
             if (_selectedGenre != null || _searchQuery.isNotEmpty)
               _buildFilterChipsSliver(),
 
+            // Search Results (when searching)
+            if (_searchQuery.isNotEmpty)
+              _buildSearchResultsSliver(),
+
             // Recommendation Section (when not searching/filtering)
             if (_searchQuery.isEmpty && _selectedGenre == null)
               _buildRecommendationSliver(),
@@ -429,10 +510,12 @@ class ComicListScreenState extends State<ComicListScreen> {
               _buildFreeComicsSliver(),
 
             // Section Header
-            _buildSectionHeader('Tất cả truyện'),
+            if (_searchQuery.isEmpty || _searchQuery == ' ')
+              _buildSectionHeader('Tất cả truyện'),
 
-            // Comic Grid with pagination
-            _buildComicGridSliver(),
+            // Comic Grid with pagination (only show when not searching)
+            if (_searchQuery.isEmpty || _searchQuery == ' ')
+              _buildComicGridSliver(),
           ],
         ),
       ),
@@ -500,13 +583,70 @@ class ComicListScreenState extends State<ComicListScreen> {
                 ),
                 onDeleted: () => setState(() => _selectedGenre = null),
               ),
-            if (_searchQuery.isNotEmpty)
+            if (_searchQuery.isNotEmpty && _searchQuery != ' ')
               Chip(
                 label: Text('Tìm: "$_searchQuery"'),
-                onDeleted: () => setState(() => _searchQuery = ''),
+                onDeleted: () => _clearSearch(),
               ),
           ],
         ),
+      ),
+    );
+  }
+
+  SliverToBoxAdapter _buildSearchResultsSliver() {
+    if (_isSearching) {
+      return const SliverToBoxAdapter(
+        child: SizedBox(
+          height: 200,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
+    }
+
+    if (_searchResults.isEmpty && _searchQuery.isNotEmpty && _searchQuery != ' ') {
+      return SliverToBoxAdapter(
+        child: SizedBox(
+          height: 200,
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.search_off, color: Colors.grey[400], size: 48),
+                const SizedBox(height: 16),
+                Text(
+                  'Không tìm thấy truyện nào',
+                  style: TextStyle(color: Colors.grey[600], fontSize: 16),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (_searchResults.isEmpty) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+
+    return SliverToBoxAdapter(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Text(
+              'Kết quả tìm kiếm (${_searchResults.length})',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey[700],
+              ),
+            ),
+          ),
+          _buildComicGridFromList(_searchResults),
+          const SizedBox(height: 16),
+        ],
       ),
     );
   }
@@ -771,7 +911,7 @@ class ComicListScreenState extends State<ComicListScreen> {
               ),
             ),
             // Show page indicator when not filtering
-            if (_searchQuery.isEmpty && _selectedGenre == null && !_isLoadingAllComics)
+            if ((_searchQuery.isEmpty || _searchQuery == ' ') && _selectedGenre == null && !_isLoadingAllComics)
               Text(
                 'Trang $_currentPage',
                 style: TextStyle(
@@ -814,14 +954,14 @@ class ComicListScreenState extends State<ComicListScreen> {
           _buildComicGridFromList(filteredComics),
           
           // Loading more indicator (when not filtering)
-          if (_searchQuery.isEmpty && _selectedGenre == null && _isLoadingMoreComics)
+          if ((_searchQuery.isEmpty || _searchQuery == ' ') && _selectedGenre == null && _isLoadingMoreComics)
             const Padding(
               padding: EdgeInsets.all(16),
               child: CircularProgressIndicator(),
             ),
           
           // No more data indicator (when not filtering)
-          if (_searchQuery.isEmpty && _selectedGenre == null && !_hasMoreComics && _allComics.length > _pageSize)
+          if ((_searchQuery.isEmpty || _searchQuery == ' ') && _selectedGenre == null && !_hasMoreComics && _allComics.length > _pageSize)
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
@@ -943,7 +1083,7 @@ class ComicListScreenState extends State<ComicListScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              _searchQuery.isNotEmpty || _selectedGenre != null
+              (_searchQuery.isNotEmpty && _searchQuery != ' ') || _selectedGenre != null
                   ? Icons.search_off
                   : Icons.book_outlined,
               size: 64,
@@ -951,16 +1091,16 @@ class ComicListScreenState extends State<ComicListScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              _searchQuery.isNotEmpty ||_selectedGenre != null
+              (_searchQuery.isNotEmpty && _searchQuery != ' ') || _selectedGenre != null
                   ? 'Không tìm thấy truyện nào'
                   : 'Chưa có truyện nào',
               style: const TextStyle(color: Colors.grey, fontSize: 16),
             ),
-            if (_searchQuery.isNotEmpty || _selectedGenre != null) ...[
+            if ((_searchQuery.isNotEmpty && _searchQuery != ' ') || _selectedGenre != null) ...[
               const SizedBox(height: 8),
               TextButton(
                 onPressed: () => setState(() {
-                  _searchQuery = '';
+                  _clearSearch();
                   _selectedGenre = null;
                 }),
                 child: const Text('Xóa bộ lọc'),

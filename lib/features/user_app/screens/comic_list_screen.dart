@@ -15,18 +15,23 @@ class ComicListScreen extends StatefulWidget {
   const ComicListScreen({super.key});
 
   @override
-  State<ComicListScreen> createState() => _ComicListScreenState();
+  State<ComicListScreen> createState() => ComicListScreenState();
 }
 
-class _ComicListScreenState extends State<ComicListScreen> {
+class ComicListScreenState extends State<ComicListScreen> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final RecommendationService _recommendationService = RecommendationService();
   final HistoryService _historyService = HistoryService();
 
-  // Scroll controllers for lazy loading
+  // Scroll controller for main CustomScrollView
+  final ScrollController _scrollController = ScrollController();
+
+  // Scroll controllers for horizontal lists
   final ScrollController _hotScrollController = ScrollController();
   final ScrollController _freeScrollController = ScrollController();
-  final ScrollController _allComicsScrollController = ScrollController();
+
+  // GlobalKey for RefreshIndicator
+  final GlobalKey<RefreshIndicatorState> _refreshIndicatorKey = GlobalKey<RefreshIndicatorState>();
 
   String _searchQuery = '';
   String? _selectedGenre;
@@ -42,15 +47,20 @@ class _ComicListScreenState extends State<ComicListScreen> {
   bool _isLoadingHotComics = true;
   String? _hotComicsError;
 
+  // All comics data for the grid - WITH PAGINATION
+  List<Comic> _allComics = [];
+  bool _isLoadingAllComics = true;
+  bool _isLoadingMoreComics = false;  // Loading next page
+  String? _allComicsError;
+  int _currentPage = 1;
+  static const int _pageSize = 20;
+  bool _hasMoreComics = true;
+  DocumentSnapshot? _lastComicDocument;  // For pagination
+
   // Free comics state
   List<Comic> _freeComics = [];
   bool _isLoadingFreeComics = true;
   String? _freeComicsError;
-
-  // All comics data for the grid
-  List<Comic> _allComics = [];
-  bool _isLoadingAllComics = true;
-  String? _allComicsError;
 
   @override
   void initState() {
@@ -58,26 +68,43 @@ class _ComicListScreenState extends State<ComicListScreen> {
     _loadRecommendations();
     _loadHotComics();
     _loadFreeComics();
-    _loadAllComics();
+    _loadAllComics(); // First page load
 
-    // Setup scroll listeners for lazy loading
+    // Setup scroll listeners for horizontal lists
     _hotScrollController.addListener(_onHotScroll);
     _freeScrollController.addListener(_onFreeScroll);
-    _allComicsScrollController.addListener(_onAllComicsScroll);
+
+    // Setup main scroll listener for pagination (inside the screen)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollController.addListener(_onScrollPosition);
+    });
   }
 
   @override
   void dispose() {
     _hotScrollController.removeListener(_onHotScroll);
     _freeScrollController.removeListener(_onFreeScroll);
-    _allComicsScrollController.removeListener(_onAllComicsScroll);
+    _scrollController.removeListener(_onScrollPosition);
     _hotScrollController.dispose();
     _freeScrollController.dispose();
-    _allComicsScrollController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
   // ==================== SCROLL LISTENERS ====================
+
+  void _onScrollPosition() {
+    if (_isLoadingAllComics || _isLoadingMoreComics) return;
+    if (!_hasMoreComics) return;
+    if (_searchQuery.isNotEmpty || _selectedGenre != null) return;
+
+    // Check if scrolled near bottom (for pagination)
+    final maxScroll = _scrollController.position.maxScrollExtent;
+    final currentScroll = _scrollController.position.pixels;
+    if (currentScroll / maxScroll > 0.8) {
+      _loadAllComics(); // Load next page
+    }
+  }
 
   void _onHotScroll() {
     if (_isLoadingHotComics) return;
@@ -93,13 +120,6 @@ class _ComicListScreenState extends State<ComicListScreen> {
     }
   }
 
-  void _onAllComicsScroll() {
-    if (_isLoadingAllComics) return;
-    if (_isNearEnd(_allComicsScrollController, threshold: 0.8)) {
-      _loadAllComics();
-    }
-  }
-
   bool _isNearEnd(ScrollController controller, {double threshold = 0.8}) {
     if (!controller.hasClients) return false;
     final maxScroll = controller.position.maxScrollExtent;
@@ -107,40 +127,118 @@ class _ComicListScreenState extends State<ComicListScreen> {
     return currentScroll / maxScroll > threshold;
   }
 
-  Future<void> _loadAllComics() async {
+  // ==================== PUBLIC METHODS FOR EXTERNAL CONTROL ====================
+
+  /// Trigger refresh from external source (e.g., BottomNavigationBar tab tap)
+  /// Returns a Future that completes when refresh is done
+  Future<void> triggerRefresh() async {
+    // First, scroll to top
+    if (_scrollController.hasClients) {
+      await _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
+
+    // Then trigger RefreshIndicator
+    _refreshIndicatorKey.currentState?.show();
+
+    // Also trigger internal refresh
+    await _refreshAllComics();
+  }
+
+  /// Check if currently at top of scroll
+  bool isAtTop() {
+    if (!_scrollController.hasClients) return true;
+    return _scrollController.position.pixels <= 0;
+  }
+
+  Future<void> _loadAllComics({bool refresh = false}) async {
+    // If refreshing, reset everything
+    if (refresh) {
+      _currentPage = 1;
+      _hasMoreComics = true;
+      _lastComicDocument = null;
+      _allComics = [];
+    }
+
     setState(() {
-      _isLoadingAllComics = true;
+      if (refresh) {
+        _isLoadingAllComics = true;
+      } else if (!_isLoadingAllComics) {
+        _isLoadingMoreComics = true;
+      }
       _allComicsError = null;
     });
 
+    // If no more comics to load, skip
+    if (!_hasMoreComics && !refresh) {
+      setState(() => _isLoadingMoreComics = false);
+      return;
+    }
+
     try {
-      final snapshot = await _firestore
+      // Build query
+      Query<Map<String, dynamic>> query = _firestore
           .collection('comics')
           .where('approvalStatus', isEqualTo: 'approved')
           .orderBy('createdAt', descending: true)
-          .get();
+          .limit(_pageSize);
 
-      final comics = snapshot.docs
+      // Use cursor-based pagination if not on first page
+      if (_lastComicDocument != null) {
+        query = query.startAfterDocument(_lastComicDocument!);
+      }
+
+      final snapshot = await query.get();
+
+      final newComics = snapshot.docs
           .map((doc) => Comic.fromFirestore(doc))
           .toList();
 
-      print('[ComicListScreen] Loaded ${comics.length} all comics');
+      print('[ComicListScreen] Page $_currentPage: Loaded ${newComics.length} comics');
 
-      // Extract available genres
-      final genres = <String>{};
-      for (final comic in comics) {
-        for (final genre in comic.genres) {
-          if (genre.isNotEmpty) {
-            genres.add(genre);
+      // Check if we have more pages
+      _hasMoreComics = newComics.length >= _pageSize;
+
+      // Save last document for next page
+      if (snapshot.docs.isNotEmpty) {
+        _lastComicDocument = snapshot.docs.last;
+      }
+
+      // Update available genres from all comics
+      if (refresh || _currentPage == 1) {
+        final genres = <String>{};
+        for (final comic in newComics) {
+          for (final genre in comic.genres) {
+            if (genre.isNotEmpty) {
+              genres.add(genre);
+            }
+          }
+        }
+        _availableGenres = genres;
+      } else {
+        // Add genres from new comics
+        for (final comic in newComics) {
+          for (final genre in comic.genres) {
+            if (genre.isNotEmpty) {
+              _availableGenres.add(genre);
+            }
           }
         }
       }
-      _availableGenres = genres;
 
       if (mounted) {
         setState(() {
-          _allComics = comics;
+          if (refresh) {
+            _allComics = newComics;
+          } else {
+            _allComics.addAll(newComics);
+          }
+          _currentPage++;
           _isLoadingAllComics = false;
+          _isLoadingMoreComics = false;
         });
       }
     } catch (e) {
@@ -149,9 +247,15 @@ class _ComicListScreenState extends State<ComicListScreen> {
         setState(() {
           _allComicsError = e.toString();
           _isLoadingAllComics = false;
+          _isLoadingMoreComics = false;
         });
       }
     }
+  }
+
+  Future<void> _refreshAllComics() async {
+    print('[ComicListScreen] Refreshing all comics from page 1...');
+    await _loadAllComics(refresh: true);
   }
 
   Future<void> _loadFreeComics() async {
@@ -299,33 +403,38 @@ class _ComicListScreenState extends State<ComicListScreen> {
           ),
         ],
       ),
-      body: CustomScrollView(
-        slivers: [
-          // Welcome Banner
-          _buildBannerSliver(),
+      body: RefreshIndicator(
+        key: _refreshIndicatorKey,
+        onRefresh: _refreshAllComics,
+        child: CustomScrollView(
+          controller: _scrollController,
+          slivers: [
+            // Welcome Banner
+            _buildBannerSliver(),
 
-          // Filter Chips (if active)
-          if (_selectedGenre != null || _searchQuery.isNotEmpty)
-            _buildFilterChipsSliver(),
+            // Filter Chips (if active)
+            if (_selectedGenre != null || _searchQuery.isNotEmpty)
+              _buildFilterChipsSliver(),
 
-          // Recommendation Section (when not searching/filtering)
-          if (_searchQuery.isEmpty && _selectedGenre == null)
-            _buildRecommendationSliver(),
+            // Recommendation Section (when not searching/filtering)
+            if (_searchQuery.isEmpty && _selectedGenre == null)
+              _buildRecommendationSliver(),
 
-          // Hot Comics Section (when not searching/filtering)
-          if (_searchQuery.isEmpty && _selectedGenre == null)
-            _buildHotComicsSliver(),
+            // Hot Comics Section (when not searching/filtering)
+            if (_searchQuery.isEmpty && _selectedGenre == null)
+              _buildHotComicsSliver(),
 
-          // Free Comics Section (when not searching/filtering and has data)
-          if (_searchQuery.isEmpty && _selectedGenre == null && _freeComics.isNotEmpty)
-            _buildFreeComicsSliver(),
+            // Free Comics Section (when not searching/filtering and has data)
+            if (_searchQuery.isEmpty && _selectedGenre == null && _freeComics.isNotEmpty)
+              _buildFreeComicsSliver(),
 
-          // Section Header
-          _buildSectionHeader('Tất cả truyện'),
+            // Section Header
+            _buildSectionHeader('Tất cả truyện'),
 
-          // Comic Grid with StreamBuilder
-          _buildComicGridSliver(),
-        ],
+            // Comic Grid with pagination
+            _buildComicGridSliver(),
+          ],
+        ),
       ),
     );
   }
@@ -650,13 +759,27 @@ class _ComicListScreenState extends State<ComicListScreen> {
     return SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: Colors.grey[700],
-          ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey[700],
+              ),
+            ),
+            // Show page indicator when not filtering
+            if (_searchQuery.isEmpty && _selectedGenre == null && !_isLoadingAllComics)
+              Text(
+                'Trang $_currentPage',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[500],
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -685,13 +808,34 @@ class _ComicListScreenState extends State<ComicListScreen> {
     }
 
     return SliverToBoxAdapter(
-      child: _buildComicGridFromList(filteredComics),
+      child: Column(
+        children: [
+          // Comic Grid
+          _buildComicGridFromList(filteredComics),
+          
+          // Loading more indicator (when not filtering)
+          if (_searchQuery.isEmpty && _selectedGenre == null && _isLoadingMoreComics)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: CircularProgressIndicator(),
+            ),
+          
+          // No more data indicator (when not filtering)
+          if (_searchQuery.isEmpty && _selectedGenre == null && !_hasMoreComics && _allComics.length > _pageSize)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'Đã hiển thị tất cả truyện',
+                style: TextStyle(color: Colors.grey[500]),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
   Widget _buildComicGridFromList(List<Comic> comics) {
     return GridView.builder(
-      controller: _allComicsScrollController,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),

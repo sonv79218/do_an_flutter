@@ -273,22 +273,6 @@ class _AuthorHomeScreenState extends State<AuthorHomeScreen> {
               ],
             ),
           ),
-          // Quick action button row
-          // Padding(
-          //   padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          //   child: SizedBox(
-          //     width: double.infinity,
-          //     child: OutlinedButton.icon(
-          //       onPressed: () => _addChapter(comic),
-          //       icon: const Icon(Icons.add, size: 18),
-          //       label: const Text('Thêm chương mới'),
-          //       style: OutlinedButton.styleFrom(
-          //         foregroundColor: Colors.green,
-          //         side: const BorderSide(color: Colors.green),
-          //       ),
-          //     ),
-          //   ),
-          // ),
         ],
       ),
     );

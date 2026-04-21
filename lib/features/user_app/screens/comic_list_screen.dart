@@ -75,10 +75,6 @@ class ComicListScreenState extends State<ComicListScreen> {
     _loadFreeComics();
     _loadAllComics(); // First page load
 
-    // Setup scroll listeners for horizontal lists
-    _hotScrollController.addListener(_onHotScroll);
-    _freeScrollController.addListener(_onFreeScroll);
-
     // Setup main scroll listener for pagination (inside the screen)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollController.addListener(_onScrollPosition);
@@ -87,8 +83,6 @@ class ComicListScreenState extends State<ComicListScreen> {
 
   @override
   void dispose() {
-    _hotScrollController.removeListener(_onHotScroll);
-    _freeScrollController.removeListener(_onFreeScroll);
     _scrollController.removeListener(_onScrollPosition);
     _hotScrollController.dispose();
     _freeScrollController.dispose();
@@ -110,20 +104,6 @@ class ComicListScreenState extends State<ComicListScreen> {
     final currentScroll = _scrollController.position.pixels;
     if (currentScroll / maxScroll > 0.8) {
       _loadAllComics(); // Load next page
-    }
-  }
-
-  void _onHotScroll() {
-    if (_isLoadingHotComics) return;
-    if (_isNearEnd(_hotScrollController, threshold: 0.8)) {
-      _loadHotComics();
-    }
-  }
-
-  void _onFreeScroll() {
-    if (_isLoadingFreeComics) return;
-    if (_isNearEnd(_freeScrollController, threshold: 0.8)) {
-      _loadFreeComics();
     }
   }
 
@@ -680,18 +660,18 @@ class ComicListScreenState extends State<ComicListScreen> {
                     ),
                   ],
                 ),
-                IconButton(
-                  icon: const Icon(Icons.refresh, size: 20),
-                  onPressed: _refreshRecommendations,
-                  tooltip: 'Làm mới đề xuất',
-                ),
+                // IconButton(
+                //   icon: const Icon(Icons.refresh, size: 20),
+                //   onPressed: _refreshRecommendations,
+                //   tooltip: 'Làm mới đề xuất',
+                // ),
               ],
             ),
           ),
 
           // Recommendation Content with fixed height
           SizedBox(
-            height: 220,
+            height: 280,
             child: _buildRecommendationContent(),
           ),
           const Divider(height: 24),
@@ -719,21 +699,21 @@ class ComicListScreenState extends State<ComicListScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  'Truyện hot',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey[700],
-                  ),
-                ),
+                // Text(
+                //   'Truyện hot',
+                //   style: TextStyle(
+                //     fontSize: 18,
+                //     fontWeight: FontWeight.bold,
+                //     color: Colors.grey[700],
+                //   ),
+                // ),
               ],
             ),
           ),
 
           // Hot Comics Content with fixed height
           SizedBox(
-            height: 220,
+            height: 280,
             child: _buildHotComicsContent(),
           ),
           const Divider(height: 24),
@@ -842,7 +822,7 @@ class ComicListScreenState extends State<ComicListScreen> {
 
           // Free Comics Content with fixed height
           SizedBox(
-            height: 220,
+            height: 280,
             child: _buildFreeComicsContent(),
           ),
           const Divider(height: 24),
@@ -1196,7 +1176,7 @@ class ComicListScreenState extends State<ComicListScreen> {
 
   Widget _buildRecommendedCard(Comic comic, {bool isHot = false, bool isFree = false}) {
     return Container(
-      width: 140,
+      width: 190,
       margin: const EdgeInsets.symmetric(horizontal: 4),
       child: Card(
         clipBehavior: Clip.antiAlias,
